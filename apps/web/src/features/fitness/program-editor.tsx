@@ -21,7 +21,12 @@ import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
-import { ErrorState, Loading, PageHeading } from "@/components/ui/feedback";
+import {
+  Empty,
+  ErrorState,
+  Loading,
+  PageHeading,
+} from "@/components/ui/feedback";
 import { WorkoutSearch, useWorkoutSearch } from "./workout-search";
 import { ProgramStartDate } from "./program-start-date";
 import { invalidateFitness } from "./fitness-cache";
@@ -188,6 +193,7 @@ function ProgramEditor({
         )}
       </div>
       <form
+        autoComplete="off"
         ref={formRef}
         noValidate
         className="form-stack"
@@ -331,9 +337,7 @@ function ProgramEditor({
               })}
             </ol>
             {!draft.steps.length && (
-              <p className="fitness-program-empty muted">
-                Add your first workout to build the rotation.
-              </p>
+              <Empty>No workouts in this rotation yet.</Empty>
             )}
             <button
               ref={addButton}
@@ -423,19 +427,24 @@ function ProgramEditor({
                             : "Show more workouts"}
                         </button>
                       )}
-                      {!choices.length &&
-                        (search.trim() ? (
-                          <p className="muted">
-                            No ready workouts match your search.
-                          </p>
-                        ) : (
-                          <p className="muted">
-                            Save a ready workout before adding it to a program.{" "}
-                            <Link href="/fitness/workout/new">
-                              Create a workout
-                            </Link>
-                          </p>
-                        ))}
+                      {!choices.length && (
+                        <Empty
+                          action={
+                            !search.trim() ? (
+                              <Link
+                                className="button"
+                                href="/fitness/workout/new"
+                              >
+                                Create a workout
+                              </Link>
+                            ) : undefined
+                          }
+                        >
+                          {search.trim()
+                            ? "No ready workouts match your search."
+                            : "No ready workouts yet."}
+                        </Empty>
+                      )}
                     </>
                   )}
                 </div>

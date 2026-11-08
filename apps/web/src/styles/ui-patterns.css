@@ -1,0 +1,472 @@
+/* Empty collections, date ranges and searches share a quiet outlined state. */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--action-gap);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--section-gap) var(--card-padding);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.empty-state > :is(.empty-state-message, .empty-state-description) {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.empty-state-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--action-gap);
+}
+
+/* Notes and rest share a full-width outlined disclosure and connected field header. */
+.inline-editor {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.inline-editor-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--action-gap);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--control-padding-block) var(--control-padding-inline);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: 1.4;
+  list-style: none;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  border-radius: var(--radius);
+}
+.inline-editor-heading::-webkit-details-marker {
+  display: none;
+}
+.inline-editor-heading:hover:not(:disabled) {
+  background: var(--muted);
+}
+.inline-editor-heading svg {
+  flex: none;
+}
+.inline-editor-heading .disclosure-chevron {
+  margin-left: auto;
+}
+.inline-editor:is([open], [data-open="true"]) > .inline-editor-heading {
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--muted);
+}
+.notes-editor > .field {
+  gap: 0;
+  margin: 0;
+}
+.notes-editor textarea {
+  min-height: 80px;
+  max-height: 180px;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: transparent;
+  resize: vertical;
+}
+.notes-editor:has(textarea[aria-invalid="true"]) {
+  border-color: var(--destructive);
+}
+.notes-editor .field > .error {
+  padding: 0 var(--space-3) var(--space-3);
+}
+.inline-editor:is([open], [data-open="true"]) .disclosure-chevron {
+  transform: rotate(180deg);
+}
+.note-indicator {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+/* Use these role classes in new domains; existing names share the same rules. */
+.workspace-content {
+  min-width: 0;
+  padding: var(--page-gutter);
+  max-width: calc(var(--collection-width) + 2 * var(--page-gutter));
+  margin-inline: auto;
+}
+.editor-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-gap);
+  min-width: 0;
+  max-width: var(--editor-width);
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.section-heading h2,
+.fitness-section-heading h2,
+.food-section-heading h2 {
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--action-gap);
+}
+.back-control,
+.fitness-back,
+.food-editor-back,
+.fitness-text-action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--action-gap);
+  min-height: var(--control-height);
+  padding: var(--control-padding-block) var(--control-padding-inline);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--primary);
+  font-size: var(--text-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+:is(
+    .back-control,
+    .fitness-back,
+    .food-editor-back,
+    .fitness-text-action
+  ):hover:not(:disabled) {
+  background: var(--muted);
+}
+:is(
+  .back-control,
+  .fitness-back,
+  .food-editor-back,
+  .fitness-text-action
+):disabled {
+  cursor: default;
+}
+
+/* New domains get the same navigation with no domain-specific selector. */
+.domain-nav {
+  display: flex;
+  overflow-x: auto;
+}
+.domain-nav a {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  border-bottom: 2px solid transparent;
+}
+.domain-nav a[aria-current="page"] {
+  border-bottom-color: var(--primary);
+}
+
+/* Creator titles and optional favourite actions use the same row in every domain. */
+.editor-heading {
+  display: grid;
+  grid-template-columns:
+    minmax(var(--control-height), 1fr) minmax(0, max-content)
+    minmax(var(--control-height), 1fr);
+  align-items: center;
+  gap: var(--action-gap);
+  min-width: 0;
+  min-height: var(--control-height);
+  margin: 0;
+  flex-shrink: 0;
+}
+.editor-heading > :is(h2, h3) {
+  min-width: 0;
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-heading);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.editor-heading-back {
+  min-width: 0;
+  justify-self: start;
+  max-width: 100%;
+}
+.editor-heading-actions {
+  display: flex;
+  justify-self: end;
+  align-items: center;
+  flex: none;
+  gap: var(--action-gap);
+}
+.editor-back {
+  --editor-back-inset: var(--control-padding-inline);
+  position: relative;
+  isolation: isolate;
+  min-width: var(--control-height);
+  max-width: 100%;
+  justify-content: flex-start;
+  padding-inline: var(--editor-back-inset);
+}
+.editor-back::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--editor-back-inset) 0 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+}
+.editor-back > svg {
+  flex: none;
+}
+.editor-back > :is(svg, .editor-back-label) {
+  transform: translateX(calc(-1 * var(--editor-back-inset)));
+}
+.editor-back.fitness-back:hover {
+  background: transparent;
+}
+.editor-back:not(:disabled):not([aria-disabled="true"]):is(
+    :hover,
+    :focus-visible
+  )::before {
+  inset-inline-end: 0;
+  opacity: 1;
+}
+.editor-back:not(:disabled):not([aria-disabled="true"]):is(
+    :hover,
+    :focus-visible
+  )
+  > :is(svg, .editor-back-label) {
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .editor-back::before {
+    transition:
+      inset-inline-end 160ms ease,
+      opacity 160ms ease;
+  }
+  .editor-back > :is(svg, .editor-back-label) {
+    transition: transform 160ms ease;
+  }
+}
+.editor-back-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .editor-back-label {
+    display: none;
+  }
+  .editor-back {
+    --editor-back-inset: calc((var(--control-height) - 18px) / 2);
+    width: var(--control-height);
+  }
+}
+.editor-favourite.icon-button {
+  color: var(--primary);
+}
+
+/* Width belongs to the visible form column, not an ancestor with extra insets. */
+.editor-column {
+  width: 100%;
+  max-width: var(--editor-width);
+  margin-inline: auto;
+  min-width: 0;
+}
+.editor-actions,
+.fitness-builder-save-actions,
+.food-page-editor .form-footer,
+.food-dialog .form-footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--action-gap);
+}
+:is(
+    .editor-actions,
+    .fitness-builder-save-actions,
+    .food-page-editor .form-footer,
+    .food-dialog .form-footer
+  )
+  > .button {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+
+/* Search fields share a single box, icon inset and focus target in every domain. */
+.search-field,
+.fitness-search,
+.fitness-workout-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--control-height);
+  gap: var(--field-gap);
+  padding: 0 var(--control-padding-inline);
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+:is(.search-field, .fitness-search, .fitness-workout-search) > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+:is(.search-field, .fitness-search, .fitness-workout-search) input {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(var(--control-height) - 2px);
+  width: 100%;
+  padding: var(--control-padding-block) 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--input-font-size);
+  font-weight: 400;
+}
+
+.disclosure-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-gap);
+  padding: var(--card-padding);
+  min-width: 0;
+}
+.disclosure-content > :is(p, dl, ul) {
+  margin-block: 0;
+}
+.choice-select-trigger.button {
+  min-height: var(--control-height);
+  padding: var(--control-padding-block) var(--control-padding-inline);
+  border-color: var(--input);
+  font-size: var(--input-font-size);
+  font-weight: 400;
+  white-space: normal;
+}
+.choice-select-trigger[data-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+/* Shared workout/meal drag behavior retains existing handle class names. */
+.fitness-reorder-handle {
+  touch-action: none;
+  cursor: grab;
+  color: var(--muted-foreground);
+}
+.fitness-reorder-handle:active {
+  cursor: grabbing;
+}
+.fitness-reorder-handle:disabled {
+  cursor: default;
+}
+.fitness-sort-source {
+  z-index: 3;
+  opacity: 0.75;
+  pointer-events: none;
+  box-shadow: var(--shadow-popover);
+}
+.fitness-sort-target.before {
+  box-shadow: 0 -3px 0 var(--primary);
+}
+.fitness-sort-target.after {
+  box-shadow: 0 3px 0 var(--primary);
+}
+
+/* Creator actions share the workout footer rhythm and remain the final visual region. */
+.creator-footer,
+.food-page-editor .form-footer,
+.food-dialog .form-footer {
+  flex-shrink: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  padding: var(--form-gap) 0 0;
+  margin: var(--space-3) 0 0;
+}
+
+/* Save feedback stays inside the form; recovery must not resize the workspace. */
+.form-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--action-gap);
+  flex: none;
+  margin-block-start: var(--form-gap);
+}
+.form-feedback > p {
+  margin: 0;
+}
+.form-scroll-body > fieldset {
+  flex: none;
+}
+.form-footer > .form-retry {
+  grid-column: 1 / -1;
+}
+/* Command failures use one persistent stack outside document flow. */
+.save-feedback-stack {
+  position: fixed;
+  z-index: 51;
+  inset-inline-end: var(--page-gutter);
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: var(--action-gap);
+  width: min(360px, calc(100vw - 2 * var(--page-gutter)));
+  max-height: calc(100dvh - 2 * var(--page-gutter));
+  overflow: auto;
+}
+.save-feedback-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--action-gap);
+  padding: var(--card-padding);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-body);
+  overflow-wrap: anywhere;
+}
+.save-feedback-card > p {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .save-feedback-stack {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    max-height: calc(
+      100dvh - 80px - var(--page-gutter) - env(safe-area-inset-bottom)
+    );
+  }
+}

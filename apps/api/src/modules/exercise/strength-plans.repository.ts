@@ -98,6 +98,7 @@ export function strengthPlansRepository(db: Database) {
             eq(plans.userId, u),
             eq(plans.kind, q.kind),
             q.readyOnly === "true" ? eq(plans.isDraft, false) : undefined,
+            q.favourites === "true" ? eq(plans.favourite, true) : undefined,
             q.search
               ? ilike(
                   plans.title,
@@ -147,6 +148,7 @@ export function strengthPlansRepository(db: Database) {
         Pick<
           Values,
           | "title"
+          | "favourite"
           | "notes"
           | "exercises"
           | "sessionId"

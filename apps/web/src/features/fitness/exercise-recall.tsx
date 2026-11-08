@@ -1,4 +1,5 @@
 "use client";
+import { Empty } from "@/components/ui/feedback";
 import { useQuery } from "@tanstack/react-query";
 import type { ExerciseLoggingType } from "@168hours/contracts";
 import { api } from "@/lib/api";
@@ -49,9 +50,7 @@ export function ExerciseRecall({
   if (!last && quietEmpty) return null;
   if (!last)
     return (
-      <p className="muted text-small">
-        No finished session recorded yet for this tracking type.
-      </p>
+      <Empty>No finished session recorded yet for this tracking type.</Empty>
     );
   const summary = progressSessionSummary(
     query.data.exercise,

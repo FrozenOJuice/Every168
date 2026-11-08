@@ -1,4 +1,5 @@
 "use client";
+import { TooltipButton } from "@/components/ui/tooltip-button";
 import { Star } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
@@ -48,20 +49,14 @@ export function ExerciseFavourite({
       }
       data-favourite={favourite}
     >
-      <button
+      <TooltipButton
         type="button"
         aria-label={
           iconOnly
             ? `${favourite ? "Unfavourite" : "Favourite"} ${item.name}`
             : undefined
         }
-        title={
-          iconOnly
-            ? favourite
-              ? "Remove from favourites"
-              : "Add to favourites"
-            : undefined
-        }
+        tooltip={favourite ? "Remove from favourites" : "Add to favourites"}
         className={iconOnly ? "icon-button" : "fitness-text-action"}
         aria-pressed={favourite}
         aria-disabled={save.isPending}
@@ -76,7 +71,7 @@ export function ExerciseFavourite({
           aria-hidden="true"
         />
         {!iconOnly && (favourite ? "Favourited" : "Favourite")}
-      </button>
+      </TooltipButton>
       <CommandError command={save} />
     </div>
   );

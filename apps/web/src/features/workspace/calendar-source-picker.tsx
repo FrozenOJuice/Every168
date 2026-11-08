@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Search } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 
 /** Presentation shared by domain-owned scheduling pickers; no domain APIs here. */
 export function CalendarSourcePicker({
@@ -69,9 +69,7 @@ export function CalendarSourcePicker({
                 {choice.detail && <small>{choice.detail}</small>}
               </button>
             ))}
-            {!choices.length && !error && (
-              <p className="muted">{emptyMessage}</p>
-            )}
+            {!choices.length && !error && <Empty>{emptyMessage}</Empty>}
           </>
         )}
         {error && <ErrorState error={error} retry={onRetry} />}

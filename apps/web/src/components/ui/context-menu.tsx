@@ -8,6 +8,7 @@ export type ContextMenuAction =
       label: string;
       description?: string;
       shortcut?: string;
+      checked?: boolean;
       disabled?: boolean;
       destructive?: boolean;
       run: () => void;
@@ -48,9 +49,10 @@ export function ContextMenu({
     const bounds = element.getBoundingClientRect();
     element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`;
     element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
-    element
-      .querySelector<HTMLButtonElement>("button:not(:disabled)")
-      ?.focus({ preventScroll: true });
+    (
+      element.querySelector<HTMLButtonElement>('button[aria-checked="true"]') ??
+      element.querySelector<HTMLButtonElement>("button:not(:disabled)")
+    )?.focus({ preventScroll: true });
     function outside(event: PointerEvent) {
       if (anchorToggles && anchor.contains(event.target as Node)) return;
       if (!element.contains(event.target as Node)) onClose();
@@ -157,7 +159,8 @@ export function ContextMenu({
           <button
             key={`${index}-${action.label}`}
             type="button"
-            role="menuitem"
+            role={action.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={action.checked}
             tabIndex={-1}
             disabled={action.disabled}
             data-destructive={action.destructive || undefined}
@@ -178,6 +181,7 @@ export function ContextMenu({
                 </span>
               )}
             </span>
+            {action.checked && <span aria-hidden="true">✓</span>}
             {action.shortcut && <kbd aria-hidden="true">{action.shortcut}</kbd>}
           </button>
         ),

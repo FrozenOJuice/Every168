@@ -22,8 +22,22 @@ export function ErrorState({
     </div>
   );
 }
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="empty">{children}</p>;
+export function Empty({
+  children,
+  description,
+  action,
+}: {
+  children: React.ReactNode;
+  description?: React.ReactNode;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="empty-state">
+      <p className="empty-state-message">{children}</p>
+      {description && <p className="empty-state-description">{description}</p>}
+      {action && <div className="empty-state-actions">{action}</div>}
+    </div>
+  );
 }
 export function PageHeading({
   eyebrow,

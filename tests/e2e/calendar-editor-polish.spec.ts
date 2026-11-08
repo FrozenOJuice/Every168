@@ -1,3 +1,4 @@
+import { showCalendarNotes } from "./helpers/calendar-form";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
@@ -70,6 +71,7 @@ test("saved plans use the compact shared fields, header actions and bottom save/
   await expect(editor).toBeVisible();
   await expect(editor.getByRole("menu")).toHaveCount(0);
   await editor.getByLabel("Title", { exact: true }).fill("Changed plan");
+  await showCalendarNotes(editor);
   await editor.getByLabel("Notes (optional)").fill("Updated visible notes");
   await fillCalendarField(editor, "Start", "2026-09-07T17:45");
   await expectCalendarField(editor, "End", "2026-09-07T18:45");
@@ -102,8 +104,20 @@ test("saved plans use the compact shared fields, header actions and bottom save/
     editor.getByRole("button", { name: "Plan actions", exact: true }),
   ).toBeDisabled();
   await expect(
+    editor.getByRole("button", { name: "Retry save", exact: true }),
+  ).toBeVisible();
+  await expect(
     editor.getByRole("button", { name: "Cancel", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  const retryFooter = await editor.locator(".form-footer").boundingBox();
+  expect(retryFooter!.y + retryFooter!.height).toBeCloseTo(
+    footer!.y + footer!.height,
+    0,
+  );
+  expect(
+    (await new AxeBuilder({ page }).include(".calendar-event-editor").analyze())
+      .violations,
+  ).toEqual([]);
   await editor.getByRole("button", { name: "Retry save", exact: true }).click();
   await expect(editor).toHaveCount(0);
   expect(keys).toHaveLength(2);
@@ -124,6 +138,7 @@ test("cancel preserves the record and duplicate/delete remain independent undoab
   page,
 }) => {
   const { original, editor } = await start(page);
+  await showCalendarNotes(editor);
   await editor.getByLabel("Notes (optional)").fill("Cancelled notes");
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(editor).toHaveCount(0);

@@ -1,3 +1,4 @@
+import { useCalendarTime } from "./use-calendar-time";
 import {
   useEffect,
   useRef,
@@ -13,7 +14,6 @@ import type {
   SelectionMoveInput,
 } from "@168hours/contracts";
 import { daysBetween, plannedInstant } from "@168hours/domain-utils";
-import { formatTime } from "@/lib/format";
 import {
   dragDates,
   motionDelta,
@@ -91,6 +91,7 @@ export function useCalendarGesture({
   item: (value: { item: CalendarItem; input: CalendarItemInput }) => void;
   group: (input: SelectionMoveInput) => void;
 }) {
+  const { formatTime, timeFormat } = useCalendarTime();
   const callbacks = useRef({
     onCreate,
     selectForDrag,
@@ -158,7 +159,13 @@ export function useCalendarGesture({
                 0,
                 timezone,
               );
-              if (plans) moving = motionPreviews(plans, timezone, hourHeight);
+              if (plans)
+                moving = motionPreviews(
+                  plans,
+                  timezone,
+                  hourHeight,
+                  timeFormat,
+                );
               else label = "This move contains a missing clock time.";
             } else dateResize = item;
           } else label = "All-day plans need a span of 1 to 31 days.";
@@ -177,7 +184,13 @@ export function useCalendarGesture({
                 delta.minuteDelta,
                 timezone,
               );
-              if (plans) moving = motionPreviews(plans, timezone, hourHeight);
+              if (plans)
+                moving = motionPreviews(
+                  plans,
+                  timezone,
+                  hourHeight,
+                  timeFormat,
+                );
               else label = "This move contains a missing clock time.";
             }
             const day = document.querySelector<HTMLElement>(
@@ -423,6 +436,8 @@ export function useCalendarGesture({
     };
   }, [
     gesture,
+    formatTime,
+    timeFormat,
     timezone,
     hourHeight,
     setGesture,

@@ -1,4 +1,5 @@
 "use client";
+import { EditorFavourite } from "@/components/ui/editor-heading";
 import { zonedDateTimeFormat } from "@168hours/domain-utils";
 import { ScheduleWorkout } from "./schedule-workout";
 import { Toast, useToast } from "@/components/ui/toast";
@@ -52,9 +53,13 @@ export function BeginWorkout({ plan }: { plan: StrengthPlan }) {
 export function PlanCard({
   plan,
   scheduledBlock,
+  onFavourite,
+  favouritePending = false,
 }: {
   plan: StrengthPlan;
   scheduledBlock?: Block;
+  onFavourite: (plan: StrengthPlan) => void;
+  favouritePending?: boolean;
 }) {
   const { user, preferences } = useMe();
   const { selectDate } = useDomainDay();
@@ -105,7 +110,17 @@ export function PlanCard({
             {plan.exercises.length === 1 ? "exercise" : "exercises"}
           </p>
         </div>
-        {plan.isDraft && <p className="fitness-workout-draft-status">Draft</p>}
+        <div className="action-row">
+          {plan.isDraft && (
+            <p className="fitness-workout-draft-status">Draft</p>
+          )}
+          <EditorFavourite
+            label={`${plan.favourite ? "Unfavourite" : "Favourite"} ${plan.title}`}
+            value={plan.favourite}
+            disabled={favouritePending}
+            onChange={() => onFavourite(plan)}
+          />
+        </div>
       </div>
       {plan.exercises.length ? (
         <div className="fitness-workout-card-preview">

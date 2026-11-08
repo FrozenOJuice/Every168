@@ -1,5 +1,16 @@
 import type {
+  MealPlan,
+  MealSeries,
+  MealPlanScope,
+  MealPlanWeek,
+  MealPlanLogInput,
+  MealPlanInput,
+  MealPlanUpdate,
+} from "@168hours/contracts";
+import type {
   Food,
+  CatalogueFood,
+  CatalogueFavourite,
   CatalogueQuery,
   CatalogueResult,
   NutritionGoals,
@@ -21,6 +32,19 @@ export function nutritionClient(http: Http) {
   return {
     searchFoodCatalogue: (q: Partial<CatalogueQuery> = {}) =>
       http<CatalogueResult>("/api/v1/food-catalogue" + query(q)),
+    getCatalogueFood: (id: string) =>
+      http<CatalogueFood>(`/api/v1/food-catalogue/${id}`),
+    favouriteCatalogueFood: (
+      id: string,
+      favourite: boolean,
+      version: number,
+      key?: string,
+    ) =>
+      http<CatalogueFavourite>(`/api/v1/food-catalogue/${id}/favourite`, {
+        method: "POST",
+        headers: writeHeaders(key, version),
+        body: body({ favourite }),
+      }),
     getNutritionGoals: () => http<NutritionGoals>("/api/v1/nutrition-goals"),
     saveNutritionGoals: (
       v: NutritionGoalsInput,
@@ -117,6 +141,62 @@ export function nutritionClient(http: Http) {
       http<{ ok: true }>("/api/v1/food-entries/" + id, {
         method: "DELETE",
         headers: writeHeaders(key, version),
+      }),
+    getMealSeries: (id: string) =>
+      http<MealSeries>("/api/v1/meal-series/" + id),
+    getMealPlanWeek: (date: string) =>
+      http<MealPlanWeek>("/api/v1/meal-plans/week" + query({ date })),
+    copyMealPlan: (
+      id: string,
+      v: MealPlanUpdate,
+      version: number,
+      key?: string,
+    ) =>
+      http<MealPlan>("/api/v1/meal-plans/" + id + "/copy", {
+        method: "POST",
+        headers: writeHeaders(key, version),
+        body: body(v),
+      }),
+    getMealPlans: (date: string) =>
+      http<MealPlan[]>("/api/v1/meal-plans" + query({ date })),
+    scheduleMeal: (v: MealPlanInput, key?: string) =>
+      http<MealPlan>("/api/v1/meal-plans", {
+        method: "POST",
+        headers: writeHeaders(key),
+        body: body(v),
+      }),
+    rescheduleMeal: (
+      id: string,
+      v: MealPlanUpdate,
+      version: number,
+      key?: string,
+    ) =>
+      http<MealPlan>("/api/v1/meal-plans/" + id, {
+        method: "PUT",
+        headers: writeHeaders(key, version),
+        body: body(v),
+      }),
+    removeMealPlan: (
+      id: string,
+      version: number,
+      key?: string,
+      scope?: MealPlanScope,
+    ) =>
+      http<{ ok: true }>("/api/v1/meal-plans/" + id, {
+        method: "DELETE",
+        headers: writeHeaders(key, version),
+        body: scope ? body(scope) : undefined,
+      }),
+    logMealPlan: (
+      id: string,
+      v: MealPlanLogInput,
+      version: number,
+      key?: string,
+    ) =>
+      http<FoodEntry>("/api/v1/meal-plans/" + id + "/log", {
+        method: "POST",
+        headers: writeHeaders(key, version),
+        body: body(v),
       }),
     getNutritionDaily: (date: string) =>
       http<NutritionDaily>("/api/v1/nutrition/daily" + query({ date })),

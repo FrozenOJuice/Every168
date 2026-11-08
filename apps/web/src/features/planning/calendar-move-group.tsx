@@ -1,4 +1,5 @@
 "use client";
+import { useCalendarTime } from "./use-calendar-time";
 import { z } from "zod";
 import { useCallback, useRef, useState } from "react";
 import { useWatch, useFormContext } from "react-hook-form";
@@ -14,7 +15,7 @@ import {
 import { CalendarDatePicker } from "./calendar-date-picker";
 import { SessionTimePicker } from "@/features/fitness/session-time-picker";
 import { useMe } from "@/features/identity/me";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate, formatClockInput } from "@/lib/format";
 import { api } from "@/lib/api";
 import { Form, Submit, useZodForm } from "@/components/ui/form";
 import { CalendarPlanPopover } from "./calendar-plan-popover";
@@ -40,6 +41,7 @@ export function CalendarMoveGroup({
   container?: Element | null;
 }) {
   const interaction = useCalendarInteractions()!;
+  const { formatTime } = useCalendarTime();
   const cache = useQueryClient();
   const [captured] = useState(() => ({ blocks, items, timezone }));
   const selectedBlocks = captured.blocks
@@ -194,7 +196,7 @@ function MoveDestination({
             }}
           >
             <Clock size={18} aria-hidden="true" />
-            {`${Number(time.slice(0, 2)) % 12 || 12}:${time.slice(3)} ${Number(time.slice(0, 2)) >= 12 ? "PM" : "AM"}`}
+            {formatClockInput(time, preferences.timeFormat)}
           </button>
         </div>
       )}
@@ -217,6 +219,7 @@ function MoveDestination({
       )}
       {timeAnchor && (
         <SessionTimePicker
+          timeFormat={preferences.timeFormat}
           value={time}
           anchor={timeAnchor}
           onClose={closeTime}

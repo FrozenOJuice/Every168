@@ -1,25 +1,25 @@
 .routine-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
 .routine-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 20px;
+  border-radius: var(--radius);
+  padding: var(--space-5);
 }
 .routine-card h2 {
-  font-size: 1.1rem;
+  font-size: var(--text-subheading);
   margin: 0;
 }
 .routine-card > p {
-  margin: 8px 0 14px;
+  margin: var(--space-2) 0 var(--space-4);
 }
 .routine-steps {
   list-style: none;
   padding: 0;
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-4);
 }
 .routine-steps li + li {
   border-top: 1px solid var(--border);
@@ -27,8 +27,8 @@
 .routine-steps label {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
+  gap: var(--space-3);
+  min-height: var(--control-height);
   cursor: pointer;
 }
 .routine-steps input {
@@ -44,25 +44,25 @@
   border: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .routine-editor legend {
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 .routine-editor > label,
 .routine-step-edit > label {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .routine-step-edit {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-  gap: 6px;
+  gap: var(--space-2);
   align-items: end;
 }
 .routine-step-edit .button {
-  min-height: 44px;
+  min-height: var(--control-height);
 }
 @media (max-width: 480px) {
   .routine-step-edit {

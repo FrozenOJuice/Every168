@@ -7,6 +7,7 @@ import { emptySet, planInput, type ExerciseDraft } from "./strength-draft";
 export type BuilderDraft = {
   title: string;
   notes: string;
+  favourite: boolean;
   exercises: ExerciseDraft[];
 };
 /** Every exercise needs an editable row, even when an incomplete draft has no sets. */
@@ -29,6 +30,7 @@ const storedDraft = z.object({
   draft: z.object({
     title: z.string(),
     notes: z.string(),
+    favourite: z.boolean().default(false),
     exercises: z.array(exerciseDraftSchema),
   }),
 });
@@ -46,9 +48,10 @@ export function useWorkoutBuilderRecovery(
   const baseVersion = useRef(version);
   const initialRef = useRef(draft);
   const signature = (value: BuilderDraft) =>
-    JSON.stringify(
-      planInput(value.title, value.notes || null, value.exercises),
-    );
+    JSON.stringify({
+      ...planInput(value.title, value.notes || null, value.exercises),
+      favourite: value.favourite,
+    });
   const clear = useCallback(() => {
     try {
       sessionStorage.removeItem(storageKey);

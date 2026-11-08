@@ -29,7 +29,7 @@ async function setup(page: Page) {
     { timezone: "UTC", weekStartsOn: 1, weightUnit: "kg", distanceUnit: "km" },
     me.preferences.version,
   );
-  await page.goto("/food?view=food&date=2026-10-23");
+  await page.goto("/food?view=meals&date=2026-10-23");
   return { write, me, email, password };
 }
 const dialog = (page: Page) => page.getByRole("dialog");
@@ -55,6 +55,7 @@ test("committed food create recovers its original key after refresh and stays is
       });
     } else await route.fulfill({ response });
   });
+  await view(page, "Foods");
   await page.getByRole("button", { name: "Create food", exact: true }).click();
   await dialog(page)
     .getByLabel("Food name", { exact: true })
@@ -73,7 +74,7 @@ test("committed food create recovers its original key after refresh and stays is
     page.getByRole("alert", { name: "Food save recovery" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Create food", exact: true }),
+    page.getByRole("button", { name: "Log food", exact: true }),
   ).toBeDisabled();
   await page.screenshot({
     path: info.outputPath("food-recovery.png"),
@@ -86,7 +87,8 @@ test("committed food create recovers its original key after refresh and stays is
     email: `other-food-${randomUUID()}@example.com`,
     password,
   });
-  await page.goto("/food?view=food&date=2026-10-23");
+  await page.goto("/food?view=meals&date=2026-10-23");
+  await view(page, "Foods");
   await expect(
     page.getByRole("button", { name: "Create food", exact: true }),
   ).toBeEnabled();
@@ -101,16 +103,17 @@ test("committed food create recovers its original key after refresh and stays is
     data: { email, password },
   });
   expect(login.ok()).toBe(true);
-  await page.goto("/food?view=food&date=2026-10-23");
+  await page.goto("/food?view=meals&date=2026-10-23");
   await page
     .getByRole("button", { name: "Retry saved change", exact: true })
     .click();
   await expect(
     page.getByRole("alert", { name: "Food save recovery" }),
   ).toHaveCount(0);
+  await view(page, "Foods");
   await expect(
-    page.getByRole("heading", { name: "Recovered oats", exact: true }),
-  ).toHaveCount(1);
+    dialog(page).getByRole("button", { name: /^Recovered oats.*100 g/ }),
+  ).toBeVisible();
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
   expect(
@@ -185,6 +188,7 @@ test("unavailable receipt storage prevents a save until same-key retry can retai
     if (request.url().endsWith("/api/v1/foods") && request.method() === "POST")
       writes++;
   });
+  await view(page, "Foods");
   await page.getByRole("button", { name: "Create food", exact: true }).click();
   await dialog(page)
     .getByLabel("Food name", { exact: true })
@@ -218,7 +222,6 @@ test("unavailable receipt storage prevents a save until same-key retry can retai
   await dialog(page)
     .getByRole("button", { name: "Retry save", exact: true })
     .click();
-  await expect(dialog(page)).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Storage-safe food", exact: true }),
   ).toBeVisible();
@@ -229,12 +232,17 @@ test("food library and history retain loaded rows when a later page fails", asyn
 }) => {
   const { write } = await setup(page);
   const foods = [];
+  const source = await write("/api/v1/foods", {
+    name: "Paged ingredient",
+    servingAmount: 1,
+    servingUnit: "serving",
+  });
   for (let index = 0; index < 25; index++)
     foods.push(
-      await write("/api/v1/foods", {
+      await write("/api/v1/food-preparations", {
         name: `Paged food ${index}`,
-        servingAmount: 1,
-        servingUnit: "serving",
+        kind: "meal",
+        ingredients: [{ foodId: source.id, quantity: 1 }],
       }),
     );
   await page.reload();
@@ -254,12 +262,12 @@ test("food library and history retain loaded rows when a later page fails", asyn
   });
   await page.getByRole("button", { name: "Load more", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Retry loading foods", exact: true }),
+    page.getByRole("button", { name: "Retry loading meals", exact: true }),
   ).toBeVisible();
   await expect(cards).toHaveCount(20);
   fail = false;
   await page
-    .getByRole("button", { name: "Retry loading foods", exact: true })
+    .getByRole("button", { name: "Retry loading meals", exact: true })
     .click();
   await expect(cards).toHaveCount(25);
   for (let index = 0; index < 25; index++)
@@ -313,9 +321,9 @@ test("definition, preparation, copied-entry and weight changes recover once with
   });
   const recipe = await write("/api/v1/food-preparations", {
     name: "Recovery pot",
-    kind: "recipe",
+    kind: "meal",
     ingredients: [{ foodId: food.id, quantity: 2 }],
-    yieldServings: 2,
+    recipe: { yieldServings: 2 },
   });
   await write("/api/v1/food-entries", {
     foodId: food.id,
@@ -390,9 +398,9 @@ test("definition, preparation, copied-entry and weight changes recover once with
     page
       .locator(".food-library-grid article")
       .filter({ has: page.getByRole("heading", { name, exact: true }) });
-  await page.reload();
-  await card("Recovery rice")
-    .getByRole("button", { name: "Edit", exact: true })
+  await view(page, "Foods");
+  await page
+    .getByRole("button", { name: "Edit food Recovery rice", exact: true })
     .click();
   await dialog(page).getByLabel("Calories (kcal)", { exact: true }).fill("200");
   await recover(() =>
@@ -400,37 +408,42 @@ test("definition, preparation, copied-entry and weight changes recover once with
       .getByRole("button", { name: "Save food", exact: true })
       .click(),
   );
-  await expect(card("Recovery rice")).toContainText("200 kcal");
+  expect(
+    (await (await page.request.get(`/api/v1/foods/${food.id}`)).json())
+      .calories,
+  ).toBe(200);
+  await view(page, "Foods");
   await recover(() =>
     page
       .getByRole("button", { name: "Favourite Recovery rice", exact: true })
       .click(),
   );
+  await view(page, "Foods");
   await expect(
     page.getByRole("button", { name: "Favourite Recovery rice", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await recover(() =>
-    card("Recovery rice")
-      .getByRole("button", { name: "Archive", exact: true })
+    page
+      .getByRole("button", { name: "Archive food Recovery rice", exact: true })
       .click(),
   );
-  await page.getByRole("button", { name: "Archived", exact: true }).click();
+  await view(page, "Foods");
+  await page
+    .getByRole("button", { name: "Archived foods", exact: true })
+    .click();
   await recover(() =>
-    card("Recovery rice")
-      .getByRole("button", { name: "Restore", exact: true })
+    page
+      .getByRole("button", { name: "Restore food Recovery rice", exact: true })
       .click(),
   );
-  await view(page, "Recipes");
+  await view(page, "Meals");
   await card("Recovery pot")
     .getByRole("button", { name: "Edit", exact: true })
     .click();
-  await dialog(page)
-    .getByLabel("Recipe yield (portions)", { exact: true })
-    .fill("4");
+  const edit = page.getByRole("region", { name: "Edit meal", exact: true });
+  await edit.getByLabel("Makes (portions)", { exact: true }).fill("4");
   await recover(() =>
-    dialog(page)
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click(),
+    edit.getByRole("button", { name: "Save changes", exact: true }).click(),
   );
   expect(
     (await (await page.request.get(`/api/v1/foods/${recipe.id}`)).json())
@@ -527,50 +540,49 @@ test("ingredient and measurement pagination retain selections and loaded records
       });
     else await route.continue();
   });
-  await view(page, "Recipes");
-  await page
-    .getByRole("button", { name: "Create recipe", exact: true })
+  await view(page, "Meals");
+  await page.getByRole("link", { name: "Create meal", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Create meal", exact: true });
+  await editor
+    .getByRole("button", { name: "Add ingredient", exact: true })
     .click();
-  await dialog(page)
-    .getByLabel("Find a food", { exact: true })
+  await editor
+    .getByLabel("Find food or meals", { exact: true })
     .fill("Picker food");
-  await expect(dialog(page).locator(".food-picker > li")).toHaveCount(20);
-  await dialog(page)
-    .getByRole("button", { name: /^Picker food 24/ })
-    .click();
-  await dialog(page)
+  await expect(editor.locator(".food-picker > li")).toHaveCount(20);
+  await editor.getByRole("button", { name: /^Picker food 24/ }).click();
+  await editor
     .getByLabel("Servings of Picker food 24 · 1 serving", { exact: true })
     .fill("2");
-  await dialog(page).getByText("Add ingredient", { exact: true }).click();
-  await dialog(page)
-    .getByRole("button", { name: "More foods", exact: true })
-    .click();
+  await editor.getByText("Add ingredient", { exact: true }).click();
+  await editor.getByRole("button", { name: "More foods", exact: true }).click();
   await expect(
-    dialog(page).getByRole("button", {
+    editor.getByRole("button", {
       name: "Retry loading foods",
       exact: true,
     }),
   ).toBeVisible();
-  await expect(dialog(page).locator(".food-picker > li")).toHaveCount(20);
+  await expect(editor.locator(".food-picker > li")).toHaveCount(20);
   await expect(
-    dialog(page).getByLabel("Find a food", { exact: true }),
+    editor.getByLabel("Find food or meals", { exact: true }),
   ).toHaveValue("Picker food");
   await expect(
-    dialog(page).getByLabel("Servings of Picker food 24 · 1 serving", {
+    editor.getByLabel("Servings of Picker food 24 · 1 serving", {
       exact: true,
     }),
   ).toHaveValue("2");
   fail = false;
-  await dialog(page)
+  await editor
     .getByRole("button", { name: "Retry loading foods", exact: true })
     .click();
-  await expect(dialog(page).locator(".food-picker > li")).toHaveCount(25);
-  await dialog(page)
-    .getByRole("button", { name: "Close dialog", exact: true })
+  await expect(editor.locator(".food-picker > li")).toHaveCount(25);
+  await editor
+    .getByRole("button", { name: "Close ingredient search", exact: true })
     .click();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await page
-    .getByRole("dialog", { name: "Discard unsaved changes?", exact: true })
-    .getByRole("button", { name: "Discard", exact: true })
+    .getByRole("dialog", { name: "Discard changes?", exact: true })
+    .getByRole("button", { name: "Discard changes", exact: true })
     .click();
   await view(page, "Today");
   await page
@@ -610,12 +622,17 @@ test("background refresh failures keep searched library results and retry in pla
   page,
 }) => {
   const { write } = await setup(page);
-  await write("/api/v1/foods", {
-    name: "Refresh rice",
+  const source = await write("/api/v1/foods", {
+    name: "Refresh ingredient",
     servingAmount: 1,
     servingUnit: "serving",
   });
-  await page.getByLabel("Search library", { exact: true }).fill("Refresh rice");
+  await write("/api/v1/food-preparations", {
+    name: "Refresh rice",
+    kind: "meal",
+    ingredients: [{ foodId: source.id, quantity: 1 }],
+  });
+  await page.getByLabel("Search meals", { exact: true }).fill("Refresh rice");
   await expect(
     page.getByRole("heading", { name: "Refresh rice", exact: true }),
   ).toBeVisible();
@@ -638,20 +655,20 @@ test("background refresh failures keep searched library results and retry in pla
     window.dispatchEvent(new Event("visibilitychange")),
   );
   await expect(
-    page.getByRole("button", { name: "Retry refreshing foods", exact: true }),
+    page.getByRole("button", { name: "Retry refreshing meals", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Refresh rice", exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel("Search library", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Search meals", { exact: true })).toHaveValue(
     "Refresh rice",
   );
   fail = false;
   await page
-    .getByRole("button", { name: "Retry refreshing foods", exact: true })
+    .getByRole("button", { name: "Retry refreshing meals", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Retry refreshing foods", exact: true }),
+    page.getByRole("button", { name: "Retry refreshing meals", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator(".food-library-grid article")).toHaveCount(1);
 });

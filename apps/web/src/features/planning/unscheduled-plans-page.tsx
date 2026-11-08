@@ -60,7 +60,7 @@ export function UnscheduledPlansPage() {
           ))}
         </ol>
       ) : (
-        <Empty>No unscheduled plans yet. Add one to keep it for later.</Empty>
+        <Empty>No unscheduled plans yet.</Empty>
       )}
       {query.hasNextPage && (
         <button

@@ -1,3 +1,4 @@
+import { groceriesClient } from "./groceries";
 import { tasksClient } from "./tasks";
 import { trainingProgramsClient } from "./training-programs";
 import { adminClient } from "./admin";
@@ -22,6 +23,7 @@ export function createClient(options: ClientOptions = {}) {
     ...exerciseClient(http),
     ...trainingProgramsClient(http),
     ...nutritionClient(http),
+    ...groceriesClient(http),
     ...measurementsClient(http),
     ...goalsClient(http),
     ...planningClient(http),

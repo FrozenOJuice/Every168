@@ -6,7 +6,7 @@ import {
   localMinute,
   shiftPlannedTime,
 } from "@168hours/domain-utils";
-import { formatTime } from "../../lib/format";
+import { formatTime, type TimeFormat } from "../../lib/format";
 import type { CalendarPoint, DragMode } from "./calendar-drag";
 
 export function dragDates(
@@ -78,6 +78,7 @@ export function motionPreviews(
   plans: { blocks: Block[]; items: CalendarItem[] },
   timezone: string,
   hourHeight: number,
+  timeFormat: TimeFormat = "24h",
 ): MovingPlan[] {
   const previews: MovingPlan[] = [];
   for (const block of plans.blocks) {
@@ -103,7 +104,7 @@ export function motionPreviews(
       previews.push({
         key: block.id + date,
         title: block.title,
-        label: `${formatTime(block.startsAt, timezone)} - ${formatTime(block.endsAt, timezone)}\n${date}`,
+        label: `${formatTime(block.startsAt, timezone, false, timeFormat)} - ${formatTime(block.endsAt, timezone, false, timeFormat)}\n${date}`,
         bounds: {
           left: rect.left + (grid ? 2 : 4),
           top: grid

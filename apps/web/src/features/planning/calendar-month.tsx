@@ -1,3 +1,4 @@
+import { useCalendarTime } from "./use-calendar-time";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { activityOnDate } from "./calendar-activity";
@@ -16,7 +17,7 @@ import {
 } from "react";
 import { useCalendarInteractions } from "./calendar-interactions";
 import type { Week, CalendarItem } from "@168hours/contracts";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { overlaps } from "@168hours/domain-utils";
 import { CalendarRecord } from "./calendar-record";
 import {
@@ -52,6 +53,7 @@ export function CalendarMonth({
   onSelectDay: (date: string, mode?: "replace" | "toggle" | "extend") => void;
   onSelectRange: (first: string, last: string) => void;
 }) {
+  const { formatTime } = useCalendarTime();
   const router = useRouter();
   const interaction = useCalendarInteractions();
   const cells = useRef<HTMLDivElement>(null);

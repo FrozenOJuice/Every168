@@ -1,3 +1,5 @@
+import { groceriesService } from "./modules/nutrition/groceries.service.js";
+import { groceriesRepository } from "./modules/nutrition/groceries.repository.js";
 import { accountSecurityRepository } from "./modules/identity/account-security.repository.js";
 import { accountSecurityService } from "./modules/identity/account-security.service.js";
 import {
@@ -140,6 +142,7 @@ export function compose(
     identity,
     features.unscheduled,
   );
+  const groceries = groceriesService(groceriesRepository(db), identity);
   const nutrition = nutritionService(
     nutritionRepository(db),
     identity,
@@ -281,6 +284,7 @@ export function compose(
     trainingPrograms,
     cardio,
     nutrition,
+    groceries,
     hydration,
     body,
     goals,

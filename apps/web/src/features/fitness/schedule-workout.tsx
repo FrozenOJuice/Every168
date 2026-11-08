@@ -42,7 +42,7 @@ export function ScheduleWorkout({
 }) {
   const {
     user,
-    preferences: { timezone: accountTimezone },
+    preferences: { timezone: accountTimezone, timeFormat },
   } = useMe();
   const { date } = useDomainDay();
   const [timezone] = useState(
@@ -117,6 +117,7 @@ export function ScheduleWorkout({
         />
       )}
       <form
+        autoComplete="off"
         className="form-stack fitness-schedule-form"
         noValidate
         onSubmit={(event) => {
@@ -167,6 +168,7 @@ export function ScheduleWorkout({
               id={`${id}-${kind}`}
               kind={kind}
               timeLabel={`Choose ${kind} time`}
+              timeFormat={initialContext ? timeFormat : "12h"}
               value={shown[kind]}
               onChange={(value) => {
                 setFields((current) =>

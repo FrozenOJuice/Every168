@@ -189,7 +189,7 @@ test("fixed admin accounts manage users, review aggregates and audit safe retrie
     expect(deletionKeys).toHaveLength(2);
     expect(deletionKeys[0]).toBe(deletionKeys[1]);
     await expect(
-      page.getByText("No matching accounts.", { exact: true }),
+      page.getByText("No accounts match your filters.", { exact: true }),
     ).toBeVisible();
     expect((await memberContext.get("/api/v1/me")).status()).toBe(401);
     await page

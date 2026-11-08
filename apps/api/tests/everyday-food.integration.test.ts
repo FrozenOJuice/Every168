@@ -42,16 +42,15 @@ it("makes recipes and saved meals, scales portions and keeps historical snapshot
   const f = foodSchema.parse((await a.write("foods", rice).expect(201)).body);
   const recipeInput = {
     name: "Rice pot",
-    kind: "recipe",
+    kind: "meal",
     ingredients: [{ foodId: f.id, quantity: 4 }],
-    yieldServings: 2,
-    instructions: "Cook until ready.",
+    recipe: { yieldServings: 2, instructions: "Cook until ready." },
   };
   const r = foodSchema.parse(
     (await a.write("food-preparations", recipeInput).expect(201)).body,
   );
   expect(r).toMatchObject({
-    kind: "recipe",
+    kind: "meal",
     calories: 200,
     proteinG: 8,
     carbsG: 40,
@@ -154,12 +153,12 @@ it("allows nutrition-free quick entries without adding library foods and never i
       await a
         .write("food-preparations", {
           name: "Mixed bowl",
-          kind: "recipe",
+          kind: "meal",
           ingredients: [
             { foodId: known.id, quantity: 2 },
             { foodId: unknown.id, quantity: 1 },
           ],
-          yieldServings: 2,
+          recipe: { yieldServings: 2 },
         })
         .expect(201)
     ).body,
@@ -207,9 +206,9 @@ it("isolates preparation references and actions, validates recipe structure and 
   const f = (await a.write("foods", rice)).body;
   const input = {
     name: "Owned recipe",
-    kind: "recipe",
+    kind: "meal",
     ingredients: [{ foodId: f.id, quantity: 1 }],
-    yieldServings: 1,
+    recipe: { yieldServings: 1 },
   };
   await b.write("food-preparations", input).expect(404);
   const r = (await a.write("food-preparations", input).expect(201)).body;
@@ -237,11 +236,12 @@ it("isolates preparation references and actions, validates recipe structure and 
       ...input,
       ingredients: [{ foodId: r.id, quantity: 1 }],
     })
-    .expect(422);
+    .expect(201);
   for (const invalid of [
-    { ...input, yieldServings: 0 },
+    { ...input, recipe: { yieldServings: 0 } },
     { ...input, ingredients: [] },
-    { ...input, kind: "meal", yieldServings: 2 },
+    { ...input, kind: "recipe" },
+    { ...input, recipe: { yieldServings: 2, instructions: "a".repeat(4001) } },
     { ...input, ingredients: [{ foodId: f.id, quantity: -1 }] },
   ])
     await a.write("food-preparations", invalid).expect(422);
@@ -333,4 +333,90 @@ it("filters favourites and kinds privately and keeps a logged meal as one Calend
   });
   expect(daily.entries[0]!.ingredientsSnapshot).toHaveLength(1);
   await request(app).get("/api/v1/foods").expect(401);
+});
+
+it("attaches and removes a recipe on the same meal while preserving earlier consumption and reusable component snapshots", async () => {
+  const a = await member(),
+    b = await member();
+  const f = (await a.write("foods", rice).expect(201)).body;
+  const input = {
+    name: "Rice bowl",
+    kind: "meal",
+    notes: "Serve warm.",
+    ingredients: [{ foodId: f.id, quantity: 4 }],
+  };
+  const meal = foodSchema.parse(
+    (await a.write("food-preparations", input).expect(201)).body,
+  );
+  expect(meal.recipe).toBeNull();
+  expect(meal.calories).toBe(400);
+  const entry = (
+    await a
+      .write("food-entries", { foodId: meal.id, quantity: 1, consumedAt: at })
+      .expect(201)
+  ).body;
+  const attached = foodSchema.parse(
+    (
+      await a
+        .write(
+          `food-preparations/${meal.id}`,
+          {
+            ...input,
+            recipe: { yieldServings: 2, instructions: "Cook and divide." },
+          },
+          meal.version,
+          "put",
+        )
+        .expect(200)
+    ).body,
+  );
+  expect(attached).toMatchObject({
+    id: meal.id,
+    kind: "meal",
+    notes: "Serve warm.",
+    calories: 200,
+    recipe: { yieldServings: 2, instructions: "Cook and divide." },
+  });
+  await b
+    .write("food-preparations", {
+      ...input,
+      ingredients: [{ foodId: meal.id, quantity: 1 }],
+    })
+    .expect(404);
+  const reused = (
+    await a
+      .write("food-preparations", {
+        ...input,
+        name: "Another bowl",
+        ingredients: [{ foodId: meal.id, quantity: 0.5 }],
+      })
+      .expect(201)
+  ).body;
+  expect(reused.calories).toBe(100);
+  const removed = foodSchema.parse(
+    (
+      await a
+        .write(`food-preparations/${meal.id}`, input, attached.version, "put")
+        .expect(200)
+    ).body,
+  );
+  expect(removed).toMatchObject({
+    id: meal.id,
+    recipe: null,
+    yieldServings: 1,
+    calories: 400,
+  });
+  expect(
+    (await a.get(`food-entries/${entry.id}`).expect(200)).body.caloriesSnapshot,
+  ).toBe(400);
+  expect((await a.get(`foods/${reused.id}`).expect(200)).body.calories).toBe(
+    100,
+  );
+  await a.write("food-preparations", { ...input, kind: "recipe" }).expect(422);
+  await a.get("foods?kind=recipe").expect(422);
+  expect(
+    (
+      await a.get(`foods?kind=meal&excludeId=${meal.id}`).expect(200)
+    ).body.items.map((f: { id: string }) => f.id),
+  ).toEqual([reused.id]);
 });

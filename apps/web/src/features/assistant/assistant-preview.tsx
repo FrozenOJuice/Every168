@@ -431,6 +431,7 @@ function AssistantConversation({
             </div>
           )}
           <form
+            autoComplete="off"
             className="assistant-composer"
             onSubmit={(event) => event.preventDefault()}
           >

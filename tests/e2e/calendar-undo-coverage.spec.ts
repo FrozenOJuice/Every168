@@ -1,3 +1,5 @@
+import { showCalendarAdvanced } from "./helpers/calendar-form";
+import { selectCalendarScope } from "./helpers/calendar-form";
 import {
   clickCalendarEditorAction,
   fillCalendarField,
@@ -119,21 +121,19 @@ test("undo whole-series deletion and edits, occurrence edit, then creation", asy
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(plan("Individual exception")).toBeVisible();
   await plan("Individual exception").dblclick();
-  await dialog
-    .getByRole("button", { name: "Edit repeating rule", exact: true })
-    .click();
+  await selectCalendarScope(dialog, "all");
+  await showCalendarAdvanced(dialog);
   await dialog.getByLabel("Replace individual edits", { exact: true }).check();
   await dialog.getByLabel("Title", { exact: true }).fill("Revised series");
   await fillCalendarField(dialog, "Repeat through", "2026-09-08");
-  await dialog
-    .getByRole("button", { name: "Save entire series", exact: true })
-    .click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(plan("Revised series")).toBeVisible();
   await plan("Revised series").dblclick();
+  await selectCalendarScope(dialog, "all");
+  await clickCalendarEditorAction(dialog, "Delete plan");
   await dialog
-    .getByRole("button", { name: "Edit repeating rule", exact: true })
+    .getByRole("button", { name: "Entire series", exact: true })
     .click();
-  await clickCalendarEditorAction(dialog, "Delete entire series");
   await expect(dialog).toHaveCount(0);
   await expect(plan("Revised series")).toHaveCount(0);
   await expect(page.locator(".calendar-interactions")).toHaveAttribute(

@@ -1,5 +1,6 @@
 import {
   pgTable,
+  date,
   integer,
   boolean,
   jsonb,
@@ -18,12 +19,18 @@ import {
 } from "../../infrastructure/database/columns.js";
 import { catalogueFoods } from "./catalogue.table.js";
 import { user } from "../identity/identity.table.js";
-import type { IngredientSnapshot, FoodSource } from "@168hours/contracts";
+import type {
+  MealRepeatRule,
+  IngredientSnapshot,
+  FoodSource,
+} from "@168hours/contracts";
 export const foods = pgTable(
   "foods",
   {
     ...ownedColumns(),
     name: text("name").notNull(),
+    brand: text("brand"),
+    restaurant: text("restaurant"),
     source: jsonb("source").$type<FoodSource>(),
     servingAmount: doublePrecision("serving_amount").notNull(),
     servingUnit: text("serving_unit", {
@@ -31,7 +38,7 @@ export const foods = pgTable(
     }).notNull(),
     calories: doublePrecision("calories"),
     favourite: boolean("favourite").notNull().default(false),
-    kind: text("kind", { enum: ["food", "meal", "recipe"] })
+    kind: text("kind", { enum: ["food", "meal"] })
       .notNull()
       .default("food"),
     ingredients: jsonb("ingredients")
@@ -39,7 +46,13 @@ export const foods = pgTable(
       .notNull()
       .default([]),
     yieldServings: doublePrecision("yield_servings").notNull().default(1),
-    instructions: text("instructions"),
+    notes: text("instructions"),
+    photo: text("photo"),
+    recipe: jsonb("recipe").$type<{
+      instructions: string | null;
+      steps?: string[];
+      yieldServings: number;
+    }>(),
     proteinG: doublePrecision("protein_g"),
     carbsG: doublePrecision("carbs_g"),
     fatG: doublePrecision("fat_g"),
@@ -48,8 +61,20 @@ export const foods = pgTable(
   },
   (t) => [
     check(
+      "food_brand_bounds",
+      sql`${t.brand} is null or char_length(btrim(${t.brand})) between 1 and 120`,
+    ),
+    check(
+      "food_restaurant_bounds",
+      sql`${t.restaurant} is null or char_length(btrim(${t.restaurant})) between 1 and 120`,
+    ),
+    check(
+      "food_photo_bounds",
+      sql`${t.photo} is null or (${t.kind}='meal' and octet_length(${t.photo})<=160000)`,
+    ),
+    check(
       "food_preparation_bounds",
-      sql`${t.kind} in ('food','meal','recipe') and ${t.yieldServings} between 1 and 1000 and char_length(${t.instructions})<=4000 and jsonb_typeof(${t.ingredients})='array' and jsonb_array_length(${t.ingredients})<=50 and (${t.kind}='recipe' or ${t.yieldServings}=1) and ((${t.kind}='food' and jsonb_array_length(${t.ingredients})=0) or (${t.kind}<>'food' and jsonb_array_length(${t.ingredients})>0 and ${t.servingAmount}=1 and ${t.servingUnit}='serving'))`,
+      sql`${t.kind} in ('food','meal') and ${t.yieldServings} between 1 and 1000 and char_length(${t.notes})<=4000 and jsonb_typeof(${t.ingredients})='array' and jsonb_array_length(${t.ingredients})<=50 and ((${t.kind}='food' and jsonb_array_length(${t.ingredients})=0 and ${t.recipe} is null and ${t.yieldServings}=1) or (${t.kind}='meal' and jsonb_array_length(${t.ingredients})>0 and ${t.servingAmount}=1 and ${t.servingUnit}='serving' and ((${t.recipe} is null and ${t.yieldServings}=1) or (${t.recipe} is not null and jsonb_typeof(${t.recipe})='object' and ${t.recipe} ? 'yieldServings' and jsonb_typeof(${t.recipe}->'yieldServings')='number' and (${t.recipe}->>'yieldServings')::numeric=${t.yieldServings} and ${t.recipe} ? 'instructions' and (${t.recipe}->'instructions'='null'::jsonb or (jsonb_typeof(${t.recipe}->'instructions')='string' and char_length(${t.recipe}->>'instructions')<=4000))))))`,
     ),
     check(
       "foods_revision",
@@ -80,6 +105,8 @@ export const foodEntries = pgTable(
       enum: ["breakfast", "lunch", "dinner", "snack", "other"],
     }).notNull(),
     nameSnapshot: text("name_snapshot").notNull(),
+    brandSnapshot: text("brand_snapshot"),
+    restaurantSnapshot: text("restaurant_snapshot"),
     sourceSnapshot: jsonb("source_snapshot").$type<FoodSource>(),
     servingAmountSnapshot: doublePrecision("serving_amount_snapshot").notNull(),
     servingUnitSnapshot: text("serving_unit_snapshot").notNull(),
@@ -146,6 +173,65 @@ export const nutritionGoals = pgTable(
     check(
       "nutrition_goals_bounds",
       sql`${t.version}>0 and ${t.calories}>0 and ${t.calories}<=100000 and ${t.proteinG}>0 and ${t.proteinG}<=100000 and ${t.carbsG}>0 and ${t.carbsG}<=100000 and ${t.fatG}>0 and ${t.fatG}<=100000`,
+    ),
+  ],
+);
+
+export const mealSeries = pgTable(
+  "meal_series",
+  {
+    ...ownedColumns(),
+    foodId: uuid("food_id").notNull(),
+    quantity: doublePrecision("quantity").notNull(),
+    rule: jsonb("rule").$type<MealRepeatRule>().notNull(),
+    excludedDates: jsonb("excluded_dates")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+  },
+  (t) => [
+    unique("meal_series_owner_id").on(t.userId, t.id),
+    foreignKey({
+      columns: [t.userId, t.foodId],
+      foreignColumns: [foods.userId, foods.id],
+    }),
+    check(
+      "meal_series_bounds",
+      sql`${t.version}>0 and ${t.quantity}>0 and ${t.quantity}<=1000 and jsonb_typeof(${t.rule})='object' and jsonb_typeof(${t.excludedDates})='array'`,
+    ),
+  ],
+);
+
+export const mealPlans = pgTable(
+  "meal_plans",
+  {
+    ...ownedColumns(),
+    seriesId: uuid("series_id"),
+    occurrenceDate: date("occurrence_date"),
+    isException: boolean("is_exception").notNull().default(false),
+    foodId: uuid("food_id").notNull(),
+    name: text("name").notNull(),
+    scheduledAt: instant("scheduled_at").notNull(),
+    quantity: doublePrecision("quantity").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.userId, t.foodId],
+      foreignColumns: [foods.userId, foods.id],
+    }),
+    foreignKey({
+      columns: [t.userId, t.seriesId],
+      foreignColumns: [mealSeries.userId, mealSeries.id],
+    }),
+    unique("meal_plan_series_date").on(t.seriesId, t.occurrenceDate),
+    check(
+      "meal_plan_series_reference",
+      sql`(${t.seriesId} is null and ${t.occurrenceDate} is null and not ${t.isException}) or (${t.seriesId} is not null and ${t.occurrenceDate} is not null)`,
+    ),
+    index("meal_plan_owner_date").on(t.userId, t.scheduledAt),
+    check(
+      "meal_plan_bounds",
+      sql`${t.quantity}>0 and ${t.quantity}<=1000 and isfinite(${t.scheduledAt}) and ${t.version}>0 and char_length(btrim(${t.name})) between 1 and 160`,
     ),
   ],
 );

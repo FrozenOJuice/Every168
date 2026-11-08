@@ -25,6 +25,7 @@ export function restoreActionFocus(element: HTMLElement) {
 export function TooltipButton({
   tooltip,
   children,
+  onPointerDown,
   onPointerEnter,
   onPointerLeave,
   onFocus,
@@ -123,6 +124,10 @@ export function TooltipButton({
           [describedBy, open ? id : undefined].filter(Boolean).join(" ") ||
           undefined
         }
+        onPointerDown={(event) => {
+          close();
+          onPointerDown?.(event);
+        }}
         onPointerEnter={(event) => {
           cancel();
           if (event.pointerType !== "touch")

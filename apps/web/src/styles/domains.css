@@ -12,47 +12,47 @@
   margin-bottom: 72px;
 }
 .auth-intro h1 {
-  font-size: 3.5rem;
-  margin-bottom: 22px;
+  font-size: var(--text-timer);
+  margin-bottom: var(--space-6);
 }
 .auth-intro > p {
   max-width: 340px;
-  font-size: 0.95rem;
+  font-size: var(--text-nav);
 }
 .auth-intro .eyebrow {
-  font-size: 0.7rem;
+  font-size: var(--text-dense);
 }
 .auth-card {
   background: var(--card);
   border: 1px solid var(--border);
-  padding: 36px;
-  border-radius: 12px;
+  padding: var(--space-8);
+  border-radius: var(--radius-large);
 }
 .auth-card > h2 {
-  font-size: 1.5rem;
+  font-size: var(--text-title);
 }
 .auth-card > p {
-  font-size: 0.88rem;
-  margin-bottom: 25px;
+  font-size: var(--text-body);
+  margin-bottom: var(--space-6);
 }
 .auth-assistance {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .auth-assistance a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  font-size: 0.8rem;
+  min-height: var(--control-height);
+  font-size: var(--text-label);
   font-weight: 600;
   text-align: center;
 }
 .auth-switch {
-  margin-top: 24px;
-  padding-top: 24px;
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
   border-top: 1px solid var(--border);
   text-align: center;
 }
@@ -61,19 +61,19 @@
 }
 .week-mark {
   display: flex;
-  gap: 9px;
-  margin: 28px 0 18px;
+  gap: var(--space-2);
+  margin: var(--space-6) 0 var(--space-4);
 }
 .week-mark span {
   width: 32px;
   height: 40px;
   background: var(--muted);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   display: grid;
   place-items: center;
   color: var(--primary);
-  font-size: 0.75rem;
+  font-size: var(--text-caption);
 }
 .week-mark span:nth-child(3) {
   background: var(--primary);
@@ -83,16 +83,16 @@
 .goal-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: var(--space-5);
 }
 .goal-card {
-  padding: 22px;
+  padding: var(--space-6);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
 }
 .panel > .goal-card {
-  padding: 20px 0;
+  padding: var(--space-5) 0;
   border: 0;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
@@ -102,22 +102,22 @@
   padding-bottom: 0;
 }
 .goal-card h3 {
-  font-size: 1rem;
-  margin: 15px 0;
+  font-size: var(--text-section);
+  margin: var(--space-4) 0;
 }
 .badge {
-  font-size: 0.65rem;
-  padding: 5px 8px;
+  font-size: var(--text-dense);
+  padding: var(--space-1) var(--space-2);
   background: var(--muted);
   color: var(--primary);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   text-transform: capitalize;
 }
 .tabs {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   border-bottom: 1px solid var(--border);
-  margin-bottom: 24px;
+  margin-bottom: var(--space-6);
   overflow: auto;
 }
 .tabs button {
@@ -127,7 +127,7 @@
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 0.85rem;
+  font-size: var(--text-body);
   text-transform: capitalize;
 }
 .tabs button[aria-pressed="true"] {
@@ -137,42 +137,42 @@
 }
 .empty-icon {
   display: block;
-  margin: 0 auto 12px;
+  margin: 0 auto var(--space-3);
   color: var(--primary);
 }
 
 .nutrition-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 20px;
+  gap: var(--space-5);
 }
 .nutrition-grid > div {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-3);
 }
 .nutrition-grid > div > span {
-  font-size: 0.76rem;
+  font-size: var(--text-caption);
   color: var(--muted-foreground);
 }
 .nutrition-grid strong {
-  font-size: 1.3rem;
+  font-size: var(--text-heading);
   font-weight: 500;
   letter-spacing: -0.035em;
 }
 .nutrition-grid small {
   display: block;
-  font-size: 0.7rem;
+  font-size: var(--text-dense);
   letter-spacing: normal;
   font-weight: 400;
-  margin-top: 7px;
+  margin-top: var(--space-2);
 }
 .checkbox-label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  font-size: 0.8rem;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  font-size: var(--text-label);
 }
 .checkbox-label input {
   width: 18px;
@@ -187,28 +187,28 @@
     grid-column: 1/-1;
   }
   .nutrition-grid strong {
-    font-size: 1.4rem;
+    font-size: var(--text-title);
   }
   .record-list .row {
-    gap: 8px;
+    gap: var(--space-2);
   }
 }
 
 .text-button {
-  min-height: 44px;
+  min-height: var(--control-height);
   border: 0;
   background: transparent;
   color: var(--primary);
-  font-size: 0.75rem;
-  padding: 8px;
+  font-size: var(--text-caption);
+  padding: var(--space-2);
 }
 .weight-chart {
-  margin: 10px 0 20px;
+  margin: var(--space-3) 0 var(--space-5);
 }
 .weight-chart figcaption {
-  font-size: 0.8rem;
+  font-size: var(--text-label);
   color: var(--muted-foreground);
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 
 @media (max-width: 1100px) {
@@ -216,8 +216,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .auth-page {
-    gap: 45px;
-    padding: 40px;
+    gap: var(--space-12);
+    padding: var(--space-10);
   }
 }
 @media (max-width: 700px) {
@@ -227,8 +227,8 @@
   .auth-page {
     display: flex;
     flex-direction: column;
-    gap: 30px;
-    padding: 30px 20px;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-5);
     justify-content: center;
   }
   .auth-intro {
@@ -236,17 +236,17 @@
     max-width: 430px;
   }
   .auth-intro .brand {
-    margin-bottom: 28px;
+    margin-bottom: var(--space-6);
   }
   .auth-intro h1 {
-    font-size: 2.5rem;
+    font-size: var(--text-hero);
   }
   .auth-intro > p:not(.eyebrow),
   .week-mark {
     display: none;
   }
   .auth-card {
-    padding: 24px;
+    padding: var(--space-6);
     width: 100%;
     max-width: 430px;
   }

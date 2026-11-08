@@ -205,7 +205,7 @@ test("Core account, settings and planning flow", async ({ page }, testInfo) => {
   ).toBe("Saved elsewhere");
   await page.goto("/goals");
   // The preceding reload can cause a full navigation. Wait for client data before clicking server-rendered controls.
-  await expect(page.getByText(/^No active goals yet\./)).toBeVisible();
+  await expect(page.getByText(/^No active goals\./)).toBeVisible();
   await page.getByRole("button", { name: "completed", exact: true }).click();
   await page.getByRole("button", { name: "Reopen", exact: true }).click();
   await page.getByRole("link", { name: "Calendar", exact: true }).click();

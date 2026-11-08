@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarMealScheduler } from "@/features/food/meal-scheduling";
 import { CalendarWorkoutScheduler } from "@/features/fitness/calendar-workout-scheduler";
 import type {
   CalendarSchedulingSource,
@@ -9,6 +10,11 @@ import { useCalendarInteractions } from "./calendar-interactions";
 
 /** Composition point: register enabled domain adapters here, never in Calendar's forms/API. */
 export const calendarSchedulingSources: readonly CalendarSchedulingSource[] = [
+  {
+    id: "food.meal",
+    actionLabel: "Schedule meal",
+    Scheduler: CalendarMealScheduler,
+  },
   {
     id: "fitness.workout",
     actionLabel: "Schedule workout",

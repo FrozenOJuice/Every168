@@ -9,7 +9,7 @@ import { z } from "zod";
 import { idSchema } from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { WorkoutSearch } from "./workout-search";
 import { formatRestDuration } from "./rest-duration";
 import { historyHref } from "./workout-history-return";
@@ -133,11 +133,11 @@ export function WorkoutHistory() {
       ) : q.error && !q.data ? (
         <ErrorState error={q.error} retry={() => void q.refetch()} />
       ) : !items.length ? (
-        <p className="fitness-overview-empty">
+        <Empty>
           {search.trim()
             ? "No workouts match your search."
             : "No finished workouts yet."}
-        </p>
+        </Empty>
       ) : (
         <div className="fitness-history-groups">
           {Array.from(groups, ([day, workouts]) => (

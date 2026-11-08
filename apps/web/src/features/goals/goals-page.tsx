@@ -55,10 +55,7 @@ export function GoalsPage() {
           ))}
         </div>
       ) : (
-        <Empty>
-          No {status} goals yet. A small, clear intention is a good place to
-          start.
-        </Empty>
+        <Empty>{status ? `No ${status} goals.` : "No goals yet."}</Empty>
       )}
       {query.hasNextPage && (
         <button

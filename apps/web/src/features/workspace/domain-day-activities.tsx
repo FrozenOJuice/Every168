@@ -316,22 +316,6 @@ function DayActivityContent({
                   : localDate(result.startsAt, week.timezone),
               )
             }
-            onSeries={(id) => {
-              setSeries({
-                id,
-                source:
-                  editor.allDayItem ??
-                  (editor.kind === "block"
-                    ? (editor.item as Week["blocks"][number])
-                    : undefined),
-                occurrenceDate:
-                  editor.allDayItem?.occurrenceDate ??
-                  (editor.item && "occurrenceDate" in editor.item
-                    ? (editor.item.occurrenceDate ?? undefined)
-                    : undefined),
-              });
-              setEditor(null);
-            }}
             onRepeat={(source) => {
               setEditor(null);
               setSeries({ source });

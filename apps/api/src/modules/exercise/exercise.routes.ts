@@ -10,6 +10,7 @@ import type { StrengthPlansService } from "./strength-plans.service.js";
 import {
   strengthPlanInput,
   strengthPlanQuery,
+  strengthPlanFavouriteInput,
   strengthScheduleInput,
   strengthBeginInput,
 } from "@168hours/contracts";
@@ -141,6 +142,16 @@ export function exerciseRoutes(
       strengthPlanInput,
       ({ userId, id, input, version, context }) =>
         plans.update(userId, id, input, version, context),
+      { versioned: true },
+    ),
+  );
+  r.put(
+    "/strength-plans/:id/favourite",
+    mutation(
+      writes,
+      strengthPlanFavouriteInput,
+      ({ userId, id, input, version, context }) =>
+        plans.favourite(userId, id, input.favourite, version, context),
       { versioned: true },
     ),
   );

@@ -8,6 +8,7 @@ export function useWorkoutSearch(
   enabled = true,
   pageSize = 12,
   readyOnly = false,
+  favourites = false,
 ) {
   const [search, setSearch] = useState("");
   const query = useInfiniteQuery({
@@ -18,12 +19,14 @@ export function useWorkoutSearch(
       search.trim(),
       pageSize,
       readyOnly,
+      favourites,
     ],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.getStrengthPlans({
         kind: "workout",
         readyOnly: readyOnly ? "true" : undefined,
+        favourites: favourites ? "true" : undefined,
         search,
         cursor: pageParam,
         limit: pageSize,

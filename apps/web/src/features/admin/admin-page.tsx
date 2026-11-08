@@ -11,7 +11,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { Dialog } from "@/components/ui/dialog";
-import { ErrorState, PageHeading } from "@/components/ui/feedback";
+import { Empty, ErrorState, PageHeading } from "@/components/ui/feedback";
 
 function date(value: string | null) {
   return value
@@ -282,6 +282,7 @@ export function AdminPage() {
         <section aria-labelledby="users-heading">
           <h2 id="users-heading">Users</h2>
           <form
+            autoComplete="off"
             className="row admin-search"
             onSubmit={(event) => {
               event.preventDefault();
@@ -380,8 +381,12 @@ export function AdminPage() {
                 )}
               </article>
             ))}
-          {users.data?.pages[0]?.items.length === 0 && (
-            <p className="empty">No matching accounts.</p>
+          {!users.error && users.data?.pages[0]?.items.length === 0 && (
+            <Empty>
+              {search.trim() || status
+                ? "No accounts match your filters."
+                : "No accounts yet."}
+            </Empty>
           )}
           {users.hasNextPage && (
             <button
@@ -432,8 +437,8 @@ export function AdminPage() {
                 </dl>
               </article>
             ))}
-          {audit.data?.pages[0]?.items.length === 0 && (
-            <p className="empty">No administrative actions yet.</p>
+          {!audit.error && audit.data?.pages[0]?.items.length === 0 && (
+            <Empty>No administrative actions yet.</Empty>
           )}
           <div className="row">
             <button

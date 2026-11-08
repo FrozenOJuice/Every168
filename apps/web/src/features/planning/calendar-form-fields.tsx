@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useController, useFormContext } from "react-hook-form";
 import { CalendarDays, Clock, X } from "lucide-react";
@@ -14,7 +15,7 @@ import { dateSchema } from "@168hours/contracts";
 import { localDate, weekRange } from "@168hours/domain-utils";
 import { useMe } from "@/features/identity/me";
 import { SessionTimePicker } from "@/features/fitness/session-time-picker";
-import { formatDate } from "@/lib/format";
+import { formatClockInput, formatDate } from "@/lib/format";
 import { FormDisabledContext } from "@/components/ui/form";
 import { CalendarDatePicker } from "./calendar-date-picker";
 
@@ -139,7 +140,7 @@ export function CalendarDateField({
           >
             <Clock size={18} aria-hidden="true" />
             {/^\d{2}:\d{2}$/.test(time)
-              ? `${Number(time.slice(0, 2)) % 12 || 12}:${time.slice(3)} ${Number(time.slice(0, 2)) >= 12 ? "PM" : "AM"}`
+              ? formatClockInput(time, preferences.timeFormat)
               : "Choose time"}
           </button>
         )}
@@ -168,6 +169,7 @@ export function CalendarDateField({
       )}
       {timeAnchor && !disabled && (
         <SessionTimePicker
+          timeFormat={preferences.timeFormat}
           label={`Choose ${label.toLowerCase()} time`}
           value={time}
           anchor={timeAnchor}
@@ -182,11 +184,13 @@ export function CalendarDateField({
 export function CalendarChoiceField({
   name,
   label,
+  hideLabel = false,
   options,
   onChange,
 }: {
   name: string;
   label: string;
+  hideLabel?: boolean;
   options: { value: string; label: string }[];
   onChange?: (value: string) => void;
 }) {
@@ -199,7 +203,9 @@ export function CalendarChoiceField({
       role="radiogroup"
       aria-labelledby={id}
     >
-      <span id={id}>{label}</span>
+      <span id={id} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </span>
       <div>
         {options.map((option) => (
           <label key={option.value}>
@@ -230,6 +236,7 @@ export function CalendarTimeField({
   name: string;
   label: string;
 }) {
+  const { preferences } = useMe();
   const id = useId();
   const { control, formState } = useFormContext();
   const disabled = useContext(FormDisabledContext) || formState.isSubmitting;
@@ -258,7 +265,7 @@ export function CalendarTimeField({
       >
         <Clock size={18} aria-hidden="true" />
         {/^\d{2}:\d{2}$/.test(value)
-          ? `${Number(value.slice(0, 2)) % 12 || 12}:${value.slice(3)} ${Number(value.slice(0, 2)) >= 12 ? "PM" : "AM"}`
+          ? formatClockInput(value, preferences.timeFormat)
           : "Choose time"}
       </button>
       {error && (
@@ -268,6 +275,7 @@ export function CalendarTimeField({
       )}
       {anchor && !disabled && (
         <SessionTimePicker
+          timeFormat={preferences.timeFormat}
           label={`Choose ${label.toLowerCase()}`}
           value={value}
           anchor={anchor}
@@ -276,5 +284,48 @@ export function CalendarTimeField({
         />
       )}
     </div>
+  );
+}
+
+export function CalendarEditorSection({
+  title,
+  children,
+  enabled = true,
+}: {
+  title: string;
+  children: ReactNode;
+  enabled?: boolean;
+}) {
+  return enabled ? (
+    <section className="calendar-editor-section" aria-label={title}>
+      <h3>{title}</h3>
+      {children}
+    </section>
+  ) : (
+    children
+  );
+}
+
+export function CalendarEditorDisclosure({
+  title,
+  children,
+  initiallyOpen = false,
+  className,
+}: {
+  title: string;
+  children: ReactNode;
+  initiallyOpen?: boolean;
+  className: string;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <details
+      className={className}
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{title}</summary>
+      {children}
+    </details>
   );
 }

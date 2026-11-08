@@ -1,3 +1,4 @@
+import { formatClockMinute, type TimeFormat } from "@/lib/format";
 import { features } from "@/lib/release";
 import { useCalendarInteractions } from "./calendar-interactions";
 import { useId, useRef, type PointerEvent } from "react";
@@ -10,6 +11,7 @@ export function CalendarHourSlot({
   currentHour,
   hourHeight,
   tickMinutes,
+  timeFormat,
   onAdd,
   onQuickAction,
 }: {
@@ -18,6 +20,7 @@ export function CalendarHourSlot({
   currentHour: number;
   hourHeight: number;
   tickMinutes: TimeTickMinutes;
+  timeFormat: TimeFormat;
   onAdd: (date: string, minute: number) => void;
   onQuickAction: (date: string, minute: number) => void;
 }) {
@@ -47,10 +50,10 @@ export function CalendarHourSlot({
       quickAdd.current.style.top = ((minute + 2.5) / 60) * 100 + "%";
     quickAdd.current?.setAttribute(
       "aria-label",
-      `Quick actions on ${date} at ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+      `Quick actions on ${date} at ${formatClockMinute(hour * 60 + minute, timeFormat)}`,
     );
     if (previewTime.current)
-      previewTime.current.textContent = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      previewTime.current.textContent = `${formatClockMinute(hour * 60 + minute, timeFormat)}`;
   };
   const selected = interaction?.timeSelection;
   const selectedMinute = selected?.minute ?? hour * 60;
@@ -88,7 +91,7 @@ export function CalendarHourSlot({
         data-context-hour={hour}
         aria-pressed={active}
         aria-describedby={hintId}
-        aria-label={`Select time on ${date} at ${String(hour).padStart(2, "0")}:${String(active ? selectedMinute % 60 : 0).padStart(2, "0")}`}
+        aria-label={`Select time on ${date} at ${formatClockMinute(active ? selectedMinute : hour * 60, timeFormat)}`}
         onPointerDown={(event) =>
           interaction?.start(event, "create", undefined, date)
         }
@@ -139,7 +142,7 @@ export function CalendarHourSlot({
         style={{ top: 0 }}
       >
         <span ref={previewTime} className="slot-preview-time">
-          {String(hour).padStart(2, "0")}:00
+          {formatClockMinute(hour * 60, timeFormat)}
         </span>
       </span>
       {features.food && (
@@ -150,7 +153,7 @@ export function CalendarHourSlot({
           style={{
             top: `${(((active ? selectedMinute % 60 : 0) + 2.5) / 60) * 100}%`,
           }}
-          aria-label={`Quick actions on ${date} at ${String(hour).padStart(2, "0")}:${String(active ? selectedMinute % 60 : 0).padStart(2, "0")}`}
+          aria-label={`Quick actions on ${date} at ${formatClockMinute(active ? selectedMinute : hour * 60, timeFormat)}`}
           onPointerDown={(event) => {
             event.stopPropagation();
             quickPress.current = {

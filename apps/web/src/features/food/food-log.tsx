@@ -1,5 +1,10 @@
 "use client";
+import { canNavigateAway } from "@/lib/use-unsaved-changes";
+import { ChoiceSelectField } from "@/components/ui/choice-select";
+import { Disclosure } from "@/components/ui/disclosure";
 import { useFoodWritePending } from "./food-write-provider";
+import { ArrowLeft } from "lucide-react";
+import { useWatch } from "react-hook-form";
 import { useState } from "react";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,6 +13,7 @@ import {
   foodEntryUpdate,
   foodQuantity,
   type FoodSelection,
+  type MealPlan,
   type CatalogueFood,
   type Food,
   type FoodEntry,
@@ -27,12 +33,14 @@ import { FoodRecent } from "./food-recent";
 import { FoodFavourites } from "./food-favourites";
 import { FoodPicker } from "./food-picker";
 import { FoodEditor, FoodFields } from "./food-editor";
-import { invalidateFood, useFoodDirty } from "./food-shared";
+import { logNutritionPreview } from "./food-log-preview";
+import { invalidateFood, useFoodDirty, nutrients } from "./food-shared";
 export function FoodLog({
   date,
   initialFood,
   initialCatalogue,
   initialMeal,
+  plannedMeal,
   entry,
   repeat = false,
   onSaved,
@@ -41,6 +49,7 @@ export function FoodLog({
   initialFood?: Food;
   initialCatalogue?: CatalogueFood;
   initialMeal?: FoodEntry["mealType"];
+  plannedMeal?: MealPlan;
   entry?: FoodEntry;
   repeat?: boolean;
   onSaved: (entry: FoodEntry) => void;
@@ -56,31 +65,57 @@ export function FoodLog({
   const catalogue =
     selection?.type === "catalogue" ? selection.food : undefined;
   const setFood = (food: Food) => setSelection({ type: "owned", food });
+  const [search, setSearch] = useState("");
   const [recent, setRecent] = useState<FoodEntryDetail>();
+  const [editingFood, setEditingFood] = useState<Food>();
   const [mode, setMode] = useState<"choose" | "quick" | "create">("choose");
   if (mode === "create")
     return (
-      <FoodEditor
-        onSaved={(f) => {
-          setFood(f);
-          setMode("choose");
-        }}
-      />
+      <section
+        className="form-stack"
+        aria-label={editingFood ? "Edit food" : "Create food"}
+      >
+        <FoodEditor
+          headingLevel={3}
+          item={editingFood}
+          onCancel={async () => {
+            if (await canNavigateAway()) {
+              setEditingFood(undefined);
+              setMode("choose");
+            }
+          }}
+          onSaved={(f) => {
+            if (!editingFood) setFood(f);
+            setEditingFood(undefined);
+            setMode("choose");
+          }}
+        />
+      </section>
     );
   if (!selection && !entry && !recent && mode === "choose")
     return (
       <div className="form-stack">
-        <div className="row">
-          <button className="button" onClick={() => setMode("quick")}>
-            Quick entry
-          </button>
-          <button className="button" onClick={() => setMode("create")}>
-            Create a food
-          </button>
-        </div>
-        <FoodFavourites onLog={setFood} />
-        <FoodRecent onChoose={setRecent} />
-        <FoodPicker includeMeals onChoose={setSelection} />
+        <FoodPicker
+          logging
+          onQuickEntry={() => setMode("quick")}
+          searchValue={search}
+          onSearchChange={setSearch}
+          shortcuts={
+            <>
+              <FoodFavourites onLog={setSelection} />
+              <FoodRecent onChoose={setRecent} />
+            </>
+          }
+          onChoose={setSelection}
+          onCreateFood={() => {
+            setEditingFood(undefined);
+            setMode("create");
+          }}
+          onEditFood={(food) => {
+            setEditingFood(food);
+            setMode("create");
+          }}
+        />
       </div>
     );
   return (
@@ -90,10 +125,22 @@ export function FoodLog({
       food={food}
       catalogue={catalogue}
       initialMeal={initialMeal}
+      plannedMeal={plannedMeal}
       entry={entry ?? recent}
       repeat={repeat || !!recent}
       quick={mode === "quick"}
       onSaved={onSaved}
+      onChangeFood={
+        !entry && !plannedMeal
+          ? async () => {
+              if (await canNavigateAway()) {
+                setSelection(undefined);
+                setRecent(undefined);
+                setMode("choose");
+              }
+            }
+          : undefined
+      }
     />
   );
 }
@@ -102,15 +149,19 @@ function FoodLogForm({
   food,
   catalogue,
   initialMeal,
+  plannedMeal,
   entry,
   repeat,
   quick,
   onSaved,
+  onChangeFood,
 }: {
+  onChangeFood?: () => void;
   date: string;
   food?: Food;
   catalogue?: CatalogueFood;
   initialMeal?: FoodEntry["mealType"];
+  plannedMeal?: MealPlan;
   entry?: FoodEntry;
   repeat: boolean;
   quick: boolean;
@@ -123,7 +174,8 @@ function FoodLogForm({
   const writePending = useFoodWritePending();
   const [adjustOpen, setAdjustOpen] = useState(false);
   const recordedCatalogue = !!entry?.catalogueId;
-  const recorded = entry && !repeat ? entry.consumedAt : undefined;
+  const recorded =
+    entry && !repeat ? entry.consumedAt : plannedMeal?.scheduledAt;
   const schema = z.object({
     quantity: z
       .number()
@@ -141,7 +193,7 @@ function FoodLogForm({
       ? entry.quantity * (recordedCatalogue ? entry.servingAmountSnapshot : 1)
       : catalogue
         ? 100
-        : 1,
+        : (plannedMeal?.quantity ?? 1),
     portionId: "g",
     mealType: initialMeal ?? entry?.mealType ?? "other",
     at: recorded
@@ -161,6 +213,14 @@ function FoodLogForm({
         }
       : undefined,
   });
+  const values = useWatch({ control: form.control });
+  const preview = logNutritionPreview({
+    ...values,
+    quickFood: values.food,
+    food,
+    catalogue,
+    entry,
+  });
   useFoodDirty(form.formState.isDirty);
   const amount = food?.servingAmount ?? entry?.servingAmountSnapshot ?? 1,
     unit = food?.servingUnit ?? entry?.servingUnitSnapshot ?? "serving";
@@ -179,37 +239,53 @@ function FoodLogForm({
               ? recorded
               : localInputToInstant(v.at, timezone),
         };
-        const saved = entry
-          ? repeat
-            ? await api.repeatFoodEntry(entry.id, input, key)
-            : await api.updateFoodEntry(entry.id, input, entry.version, key)
-          : catalogue
-            ? await api.logFood(
-                {
-                  ...input,
-                  catalogueId: catalogue.id,
-                  foodVersion: catalogue.version,
-                  portionId: v.portionId,
-                },
-                key,
-              )
-            : quick
-              ? await api.quickLogFood({ ...input, food: v.food! }, key)
-              : await api.logFood(
+        const saved = plannedMeal
+          ? await api.logMealPlan(
+              plannedMeal.id,
+              {
+                ...input,
+                foodVersion: food!.version,
+                ingredientQuantities: v.ingredientQuantities,
+              },
+              plannedMeal.version,
+              key,
+            )
+          : entry
+            ? repeat
+              ? await api.repeatFoodEntry(entry.id, input, key)
+              : await api.updateFoodEntry(entry.id, input, entry.version, key)
+            : catalogue
+              ? await api.logFood(
                   {
                     ...input,
-                    foodId: food!.id,
-                    foodVersion: food!.version,
-                    ...(food!.ingredients.length > 0
-                      ? { ingredientQuantities: v.ingredientQuantities }
-                      : {}),
+                    catalogueId: catalogue.id,
+                    foodVersion: catalogue.version,
+                    portionId: v.portionId,
                   },
                   key,
-                );
+                )
+              : quick
+                ? await api.quickLogFood({ ...input, food: v.food! }, key)
+                : await api.logFood(
+                    {
+                      ...input,
+                      foodId: food!.id,
+                      foodVersion: food!.version,
+                      ...(food!.ingredients.length > 0
+                        ? { ingredientQuantities: v.ingredientQuantities }
+                        : {}),
+                    },
+                    key,
+                  );
         await invalidateFood(cache);
         onSaved(saved);
       }}
     >
+      {onChangeFood && (
+        <button type="button" className="button" onClick={onChangeFood}>
+          <ArrowLeft size={18} aria-hidden="true" /> Change food
+        </button>
+      )}
       {quick ? (
         <FoodFields prefix="food." />
       ) : (
@@ -237,13 +313,15 @@ function FoodLogForm({
       <Field
         name="quantity"
         label={
-          catalogue
-            ? "Amount eaten"
-            : recordedCatalogue
-              ? `Amount eaten (${entry!.servingUnitSnapshot})`
-              : quick
-                ? "Number of servings"
-                : `Number of servings (${amount} ${unit} each)`
+          plannedMeal
+            ? "Portions"
+            : catalogue
+              ? "Amount eaten"
+              : recordedCatalogue
+                ? `Amount eaten (${entry!.servingUnitSnapshot})`
+                : quick
+                  ? "Number of servings"
+                  : `Number of servings (${amount} ${unit} each)`
         }
         type="number"
         min="0.001"
@@ -251,33 +329,42 @@ function FoodLogForm({
         step="any"
       />
       {catalogue && (
-        <Field name="portionId" label="Amount unit">
-          <option value="g">Grams</option>
-          {catalogue.portions.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label} ({number(p.grams)} g)
-            </option>
-          ))}
-        </Field>
+        <ChoiceSelectField
+          name="portionId"
+          label="Amount unit"
+          options={[
+            { value: "g", label: "Grams" },
+            ...catalogue.portions.map((p) => ({
+              value: p.id,
+              label: `${p.label} (${number(p.grams)} g)`,
+            })),
+          ]}
+        />
       )}
-      <Field name="mealType" label="Meal label (optional)">
-        {["other", "breakfast", "lunch", "dinner", "snack"].map((m) => (
-          <option key={m} value={m}>
-            {m === "other" ? "No label" : m[0]!.toUpperCase() + m.slice(1)}
-          </option>
-        ))}
-      </Field>
+      <ChoiceSelectField
+        name="mealType"
+        label="Meal label (optional)"
+        options={["other", "breakfast", "lunch", "dinner", "snack"].map(
+          (value) => ({
+            value,
+            label:
+              value === "other"
+                ? "No label"
+                : value[0]!.toUpperCase() + value.slice(1),
+          }),
+        )}
+      />
       <Field name="at" label="Eaten at" type="datetime-local" />
       {!!food?.ingredients.length && (
-        <details
+        <Disclosure
+          label="Adjust ingredient amounts for this entry"
           open={adjustOpen || !!form.formState.errors.ingredientQuantities}
           onToggle={(e) => setAdjustOpen(e.currentTarget.open)}
         >
-          <summary>Adjust ingredient amounts for this entry</summary>
           <p className="muted">
             Amounts for the{" "}
-            {food.kind === "recipe"
-              ? `full recipe (${food.yieldServings} portions)`
+            {food.recipe
+              ? `full batch (${food.yieldServings} portions)`
               : "whole saved meal"}
             . The saved definition stays unchanged.
           </p>
@@ -292,9 +379,34 @@ function FoodLogForm({
               step="any"
             />
           ))}
-        </details>
+        </Disclosure>
       )}
-      <Submit>{entry && !repeat ? "Save entry" : "Log food"}</Submit>
+      <section aria-label="Nutrition for this entry" className="form-stack">
+        <h3>Nutrition for this entry</h3>
+        {preview ? (
+          <dl className="food-nutrients">
+            {nutrients.map(([key, label, unit]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  {preview[key] === null
+                    ? "Unknown"
+                    : `${number(preview[key])} ${unit}`}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p className="muted">Enter a valid amount to see nutrition.</p>
+        )}
+      </section>
+      <Submit>
+        {plannedMeal
+          ? "Log as eaten"
+          : entry && !repeat
+            ? "Save entry"
+            : "Log food"}
+      </Submit>
     </Form>
   );
 }

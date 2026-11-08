@@ -60,6 +60,20 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
       .getByRole("link", { name: "Today", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveTitle("Every168");
+  const actions = editor.locator(".form-footer");
+  const cancel = await actions
+    .getByRole("button", { name: "Cancel", exact: true })
+    .boundingBox();
+  const save = await actions
+    .getByRole("button", { name: "Save nutrition targets", exact: true })
+    .boundingBox();
+  const formWidth = (await editor.locator("form").boundingBox())!.width;
+  expect(cancel!.x).toBeLessThan(save!.x);
+  expect(cancel!.width).toBeCloseTo(save!.width, 0);
+  expect(cancel!.width + save!.width + 8).toBeCloseTo(formWidth, 0);
+  expect(formWidth).toBeLessThanOrEqual(760);
+  expect(await editor.evaluate((e) => getComputedStyle(e).gap)).toBe("16px");
+
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.screenshot({
     path: info.outputPath("food-targets-workspace.png"),
@@ -68,7 +82,7 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
   await editor.getByLabel("Protein (g)", { exact: true }).fill("120");
   await page
     .getByRole("navigation", { name: "Food navigation", exact: true })
-    .getByRole("link", { name: "Library", exact: true })
+    .getByRole("link", { name: "Meals", exact: true })
     .click();
   let confirm = page.getByRole("dialog", {
     name: "Discard changes?",

@@ -24,18 +24,23 @@ test("Fitness and Food navigation stays usable while scrolling on desktop and na
     email: `workspace-nav-${randomUUID()}@example.com`,
     password: "Synthetic-navigation-password-123",
   });
+  const source = await write("v1/foods", {
+    name: "Navigation ingredient",
+    servingAmount: 100,
+    servingUnit: "g",
+    calories: 100,
+  });
   for (let i = 0; i < 12; i++)
-    await write("v1/foods", {
-      name: `Navigation food ${i + 1}`,
-      servingAmount: 100,
-      servingUnit: "g",
-      calories: 100,
+    await write("v1/food-preparations", {
+      name: `Navigation meal ${i + 1}`,
+      kind: "meal",
+      ingredients: [{ foodId: source.id, quantity: 1 }],
     });
   const top = page.viewportSize()!.width <= 900 ? 64 : 0;
   const styles: object[] = [];
   for (const [path, name, active] of [
     ["/fitness/exercises", "Fitness views", "Exercises"],
-    ["/food?view=food", "Food navigation", "Library"],
+    ["/food?view=meals", "Food navigation", "Meals"],
   ]) {
     await page.goto(path!);
     const nav = page.getByRole("navigation", { name, exact: true });

@@ -1,0 +1,2 @@
+ALTER TABLE "strength_plans" ADD COLUMN "favourite" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "strength_plans" ADD CONSTRAINT "strength_plans_favourite_kind" CHECK (not "strength_plans"."favourite" or "strength_plans"."kind"='workout');

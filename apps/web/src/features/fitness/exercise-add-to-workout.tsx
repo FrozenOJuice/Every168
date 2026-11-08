@@ -6,7 +6,7 @@ import { strengthPlanInput, type StrengthPlanInput } from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { Toast, useToast } from "@/components/ui/toast";
 import type { LibraryExercise } from "./exercise-library-model";
 import { emptySet, planExercises, planInput } from "./strength-draft";
@@ -244,11 +244,11 @@ export function ExerciseAddToWorkout({
                       ))}
                     </fieldset>
                   ) : (
-                    <p className="muted">
+                    <Empty>
                       {search.trim()
                         ? "No workouts match your search."
                         : "No saved workouts yet."}
-                    </p>
+                    </Empty>
                   )}
                   {workouts.hasNextPage && (
                     <button

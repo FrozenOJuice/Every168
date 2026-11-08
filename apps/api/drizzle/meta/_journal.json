@@ -288,6 +288,62 @@
       "when": 1793724181512,
       "tag": "0040_dazzling_mordo",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793733469968,
+      "tag": "0041_tricky_hobgoblin",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1794007989012,
+      "tag": "0042_rich_liz_osborn",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794082957139,
+      "tag": "0043_amusing_crystal",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794085779533,
+      "tag": "0044_small_moira_mactaggert",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794098056972,
+      "tag": "0045_loose_wrecker",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1794106061993,
+      "tag": "0046_long_morlun",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1794108541178,
+      "tag": "0047_orange_sentinel",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794109645553,
+      "tag": "0048_fearless_clint_barton",
+      "breakpoints": true
     }
   ]
 }

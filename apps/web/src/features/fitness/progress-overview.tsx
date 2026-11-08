@@ -7,7 +7,7 @@ import { addDays, localDate } from "@168hours/domain-utils";
 import { WorkoutHistory } from "./workout-history";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { CalendarDatePicker } from "@/features/planning/calendar-date-picker";
 import { formatDate, number } from "@/lib/format";
 import { formatRestDuration } from "./rest-duration";
@@ -137,7 +137,7 @@ function WeeklyTotals({ date }: { date?: string }) {
         />
       )}
       {current.workoutCount === 0 ? (
-        <p className="fitness-week-empty">No finished workouts this week.</p>
+        <Empty>No finished workouts this week.</Empty>
       ) : (
         <>
           <dl className="fitness-week-totals">

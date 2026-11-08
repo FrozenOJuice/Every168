@@ -1,4 +1,5 @@
 "use client";
+import { Empty } from "@/components/ui/feedback";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { CalendarSourceLink } from "./calendar-source-link";
@@ -17,7 +18,7 @@ import type {
   CalendarItem,
   Week,
 } from "@168hours/contracts";
-import { formatTime } from "@/lib/format";
+import { useCalendarTime } from "./use-calendar-time";
 import { CalendarRecord } from "./calendar-record";
 import { CalendarItemButton } from "./calendar-item-button";
 import { dayRecords } from "./calendar-layout";
@@ -50,10 +51,13 @@ export function ActivityLink({
   onOpen?: (entry: CalendarActivity) => void;
   next?: boolean;
 }) {
+  const { formatTime } = useCalendarTime();
   const content = next ? (
     <>
       <strong>Next · {formatTime(entry.occurredAt, timezone)}</strong>
-      <span>Recorded: {entry.title}</span>
+      <span>
+        {entry.status === "planned" ? "Planned" : "Recorded"}: {entry.title}
+      </span>
     </>
   ) : (
     <>
@@ -70,15 +74,17 @@ export function ActivityLink({
       <span>{entry.summary}</span>
       <small>
         {entry.domain} ·{" "}
-        {entry.kind === "task"
-          ? "Task"
-          : entry.kind === "moment"
-            ? "Moment"
-            : entry.status === "draft"
-              ? entry.domain === "Fitness"
-                ? "In progress"
-                : "Draft session"
-              : "Recorded session"}
+        {entry.status === "planned"
+          ? "Planned"
+          : entry.kind === "task"
+            ? "Task"
+            : entry.kind === "moment"
+              ? "Moment"
+              : entry.status === "draft"
+                ? entry.domain === "Fitness"
+                  ? "In progress"
+                  : "Draft session"
+                : "Recorded session"}
       </small>
     </>
   );
@@ -116,6 +122,7 @@ export function CalendarDayFeed({
   onOpenActivity?: (entry: CalendarActivity) => void;
   emptyMessage?: string;
 }) {
+  const { formatTime } = useCalendarTime();
   const workoutLinks = useQuery({
     queryKey: ["fitness", "day-links", date],
     queryFn: () => api.getFitnessDayLinks(date),
@@ -325,7 +332,7 @@ export function CalendarDayFeed({
           ),
       )}
       {!feed.length && !anytime.length && !datedTasks.length && (
-        <p className="empty">{emptyMessage}</p>
+        <Empty>{emptyMessage}</Empty>
       )}
       {activity.truncatedSources.map((source, index) => (
         <p className="notice" key={source.label + index}>

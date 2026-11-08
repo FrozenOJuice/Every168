@@ -174,3 +174,30 @@ it("persists global Fitness units with revision protection and account isolation
     .send({ ...initial, durationUnit: "days" })
     .expect(422);
 });
+
+it("persists Calendar hour format per account and rejects stale or invalid preference writes", async () => {
+  const a = await signUp(),
+    b = await signUp();
+  const read = (cookie: string) =>
+    request(app).get("/api/v1/me").set("Cookie", cookie).expect(200);
+  const initial = (await read(a.cookie)).body.preferences;
+  expect(initial.timeFormat).toBe("24h");
+  const { version, ...values } = initial;
+  const save = (format: string, revision: number) =>
+    request(app)
+      .put("/api/v1/preferences")
+      .set("Cookie", a.cookie)
+      .set("Origin", origin)
+      .set(commandHeaders(revision))
+      .send({ ...values, timeFormat: format });
+  const updated = await save("12h", version).expect(200);
+  expect((await read(a.cookie)).body.preferences).toMatchObject({
+    ...values,
+    timeFormat: "12h",
+  });
+  expect((await read(b.cookie)).body.preferences.timeFormat).toBe("24h");
+  await save("24h", version).expect(409);
+  await save("invalid", updated.body.version).expect(422);
+  const stored = await save("24h", updated.body.version).expect(200);
+  expect(stored.body.timeFormat).toBe("24h");
+});

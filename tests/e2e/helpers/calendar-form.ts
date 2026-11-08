@@ -70,11 +70,11 @@ export async function fillCalendarField(
     for (let i = 0; i < index % 5; i++) await list.press("ArrowDown");
   }
   const hour = Number(value.slice(11, 13));
-  await wheel("Hour", (hour % 12 || 12) - 1);
+  const period = time.getByRole("listbox", { name: "AM/PM", exact: true });
+  const twelveHour = (await period.count()) > 0;
+  await wheel("Hour", twelveHour ? (hour % 12 || 12) - 1 : hour);
   await wheel("Minute", Number(value.slice(14, 16)));
-  await time
-    .getByRole("listbox", { name: "AM/PM", exact: true })
-    .press(hour >= 12 ? "End" : "Home");
+  if (twelveHour) await period.press(hour >= 12 ? "End" : "Home");
   await time.getByRole("button", { name: "Set time", exact: true }).click();
 }
 export async function expectCalendarField(
@@ -96,6 +96,15 @@ export async function expectCalendarField(
     ).toBeChecked();
     return;
   }
+  if (
+    label === "Repeat" &&
+    (await root.getByRole("button", { name: "Repeat", exact: true }).count())
+  ) {
+    await expect(
+      root.getByRole("button", { name: "Repeat", exact: true }),
+    ).toHaveText(repeatLabels[String(value)]);
+    return;
+  }
   const button = dateButton(root, label);
   if (!(await button.count())) {
     await expect(field(root, label)).toHaveValue(value);
@@ -111,6 +120,7 @@ export async function expectCalendarField(
         .getByRole("button", { name: `${label} time`, exact: true })
         .innerText()
     ).trim();
+    if (/^\d{2}:\d{2}$/.test(time)) return `${date}T${time}`;
     const match = /^(\d+):(\d+) (AM|PM)$/.exec(time)!;
     return `${date}T${String((Number(match[1]) % 12) + (match[3] === "PM" ? 12 : 0)).padStart(2, "0")}:${match[2]}`;
   }
@@ -124,6 +134,14 @@ const repeatLabels: Record<string, string> = {
   custom: "Custom",
 };
 export async function selectCalendarRepeat(root: Root, value: string) {
+  const custom = root.getByRole("button", { name: "Repeat", exact: true });
+  if (await custom.count()) {
+    await custom.click();
+    await root
+      .getByRole("menuitemradio", { name: repeatLabels[value], exact: true })
+      .click();
+    return;
+  }
   if (
     await root.getByRole("radiogroup", { name: "Repeat", exact: true }).count()
   )
@@ -133,6 +151,12 @@ export async function selectCalendarRepeat(root: Root, value: string) {
   else await field(root, "Repeat").selectOption(value);
 }
 export async function showCalendarNotes(root: Root) {
+  const notes = root.locator('details:has(> summary:text-is("Notes"))');
+  if (await notes.count()) {
+    if (!(await notes.evaluate((e) => (e as HTMLDetailsElement).open)))
+      await notes.getByText("Notes", { exact: true }).click();
+    return;
+  }
   const disclosure = root.getByText("More details", { exact: true });
   if (await disclosure.count()) await disclosure.click();
   else await expect(root.getByLabel("Notes (optional)")).toBeVisible();
@@ -205,7 +229,36 @@ export async function expectCalendarClock(
     await expect(field(root, label)).toHaveValue(value);
     return;
   }
-  await expect(button).toHaveText(
-    `${Number(value.slice(0, 2)) % 12 || 12}:${value.slice(3)} ${Number(value.slice(0, 2)) >= 12 ? "PM" : "AM"}`,
-  );
+  const twelve = `${Number(value.slice(0, 2)) % 12 || 12}:${value.slice(3)} ${Number(value.slice(0, 2)) >= 12 ? "PM" : "AM"}`;
+  await expect
+    .poll(async () => (await button.innerText()).trim())
+    .toMatch(new RegExp(`^(?:${value}|${twelve})$`));
+}
+
+export async function selectCalendarScope(
+  root: Root,
+  scope: "this" | "following" | "all",
+) {
+  await root
+    .getByRole("button", { name: "Apply changes to", exact: true })
+    .click();
+  await root
+    .getByRole("menuitemradio", {
+      name: {
+        this: "This occurrence",
+        following: "This and following occurrences",
+        all: "Entire series",
+      }[scope],
+      exact: true,
+    })
+    .click();
+}
+
+export async function showCalendarAdvanced(root: Root) {
+  const details = root.locator('details:has(> summary:text-is("Advanced"))');
+  if (
+    (await details.count()) &&
+    !(await details.evaluate((e) => (e as HTMLDetailsElement).open))
+  )
+    await details.getByText("Advanced", { exact: true }).click();
 }

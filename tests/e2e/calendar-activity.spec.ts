@@ -266,7 +266,7 @@ test("Calendar brings plans, sessions and moments together with quick creation a
   await expect(draft).toContainText("Toolbar draft");
   await fillCalendarField(dialog, "Start", "2026-10-07T11:05");
   await fillCalendarField(dialog, "End", "2026-10-07T11:35");
-  await expect(draft).toContainText("11:05 AM - 11:35 AM");
+  await expect(draft).toContainText("11:05 - 11:35");
   await expect(draft).toHaveCSS("height", "30px");
   await page.keyboard.press("Escape");
   await expect(draft).toHaveCount(0);
@@ -299,7 +299,7 @@ test("Calendar brings plans, sessions and moments together with quick creation a
   expect(keys[0]).toBe(keys[1]);
   await page.unroute("**/api/v1/water-entries");
   await expect(
-    feed.locator(".activity-record").filter({ hasText: /Water.*7:15/ }),
+    feed.locator(".activity-record").filter({ hasText: /Water.*19:15/ }),
   ).toHaveCount(1);
   // Verify the point log created no accounting duration.
   const week = await (

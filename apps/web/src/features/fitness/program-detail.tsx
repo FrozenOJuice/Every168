@@ -371,6 +371,7 @@ function ProgramSchedule({
         />
       )}
       <form
+        autoComplete="off"
         className="form-stack"
         onSubmit={(e) => {
           e.preventDefault();

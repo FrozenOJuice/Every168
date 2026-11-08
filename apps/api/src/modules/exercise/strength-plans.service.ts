@@ -120,6 +120,22 @@ export function strengthPlansService(
         );
       return repo.update(u, id, await snapshot(u, input, tx), tx);
     },
+    async favourite(
+      u: string,
+      id: string,
+      favourite: boolean,
+      version: number,
+      tx: TransactionContext,
+    ) {
+      const old = assertRevision(await repo.get(u, id, tx), version);
+      if (old.kind !== "workout")
+        throw new AppError(
+          422,
+          "BUSINESS_RULE",
+          "Only reusable workouts can be favourited.",
+        );
+      return repo.update(u, id, { favourite }, tx);
+    },
     async remove(
       u: string,
       id: string,

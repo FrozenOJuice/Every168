@@ -1,7 +1,9 @@
+import { useCalendarTime } from "./use-calendar-time";
 import type { CopyPreview } from "@168hours/contracts";
-import { formatTime, formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { localDate } from "@168hours/domain-utils";
 export function CalendarCopyPreview({ preview }: { preview: CopyPreview }) {
+  const { formatTime } = useCalendarTime();
   const records = [
     ...preview.blocks.map((b, index) => ({
       key: `b${index}`,

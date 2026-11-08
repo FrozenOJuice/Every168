@@ -1,3 +1,4 @@
+import { useCalendarTime } from "./use-calendar-time";
 import { features } from "@/lib/release";
 import { useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -13,10 +14,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { calendarSearchQuery, type SearchRecord } from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { Form, Field, Submit, useZodForm } from "@/components/ui/form";
-import { Loading, ErrorState } from "@/components/ui/feedback";
+import { Empty, Loading, ErrorState } from "@/components/ui/feedback";
 import { X, ChevronDown } from "lucide-react";
 import { CalendarDateField } from "./calendar-form-fields";
-import { formatTime, formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { useMe } from "@/features/identity/me";
 import { localDate } from "@168hours/domain-utils";
 import type { CalendarFilter } from "./calendar-filters";
@@ -33,6 +34,7 @@ export function CalendarSearch({
   onClose: () => void;
   onOpen: (record: SearchRecord) => void;
 }) {
+  const { formatTime } = useCalendarTime();
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [datesOpen, setDatesOpen] = useState(false);
@@ -254,7 +256,9 @@ export function CalendarSearch({
           {q.error && (
             <ErrorState error={q.error} retry={() => void q.refetch()} />
           )}
-          {q.data && results.length === 0 && <p>No matching records.</p>}
+          {!q.error && q.data && results.length === 0 && (
+            <Empty>No records match your search.</Empty>
+          )}
           <ol className="search-results">
             {results.map((record) => (
               <li key={record.kind + record.item.id}>

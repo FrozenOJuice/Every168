@@ -2,6 +2,11 @@ import { mutation, emptyInput } from "../../shared/http/mutation.js";
 import type { WritesService } from "../../infrastructure/writes/writes.service.js";
 import { Router } from "express";
 import {
+  mealPlanInput,
+  mealPlanCopyInput,
+  mealPlanScope,
+  mealPlanLogInput,
+  mealPlanUpdate,
   foodInput,
   catalogueQuery,
   nutritionGoalsInput,
@@ -19,8 +24,101 @@ import { currentUser } from "../../shared/auth/middleware.js";
 import type { NutritionService } from "./nutrition.service.js";
 export function nutritionRoutes(s: NutritionService, writes: WritesService) {
   const r = Router();
+  r.get("/meal-series/:id", async (req, res) =>
+    res.json(
+      await s.getMealSeries(currentUser(res).id, idSchema.parse(req.params.id)),
+    ),
+  );
+  r.get("/meal-plans/week", async (req, res) =>
+    res.json(
+      await s.mealPlanWeek(
+        currentUser(res).id,
+        dateQuerySchema.parse(req.query).date,
+      ),
+    ),
+  );
+  r.post(
+    "/meal-plans/:id/copy",
+    mutation(
+      writes,
+      mealPlanCopyInput,
+      ({ userId, id, input, version, context }) =>
+        s.copyMealPlan(userId, id, input, version, context),
+      { versioned: true, status: 201 },
+    ),
+  );
+  r.get("/meal-plans", async (req, res) =>
+    res.json(
+      await s.listMealPlans(
+        currentUser(res).id,
+        dateQuerySchema.parse(req.query).date,
+      ),
+    ),
+  );
+  r.post(
+    "/meal-plans",
+    mutation(
+      writes,
+      mealPlanInput,
+      ({ userId, input, context }) => s.scheduleMeal(userId, input, context),
+      { status: 201 },
+    ),
+  );
+  r.put(
+    "/meal-plans/:id",
+    mutation(
+      writes,
+      mealPlanUpdate,
+      ({ userId, id, input, version, context }) =>
+        s.rescheduleMeal(userId, id, input, version, context),
+      { versioned: true },
+    ),
+  );
+  r.delete(
+    "/meal-plans/:id",
+    mutation(
+      writes,
+      mealPlanScope,
+      ({ userId, id, version, context, input }) =>
+        s.removeMealPlan(userId, id, version, context, input),
+      { versioned: true },
+    ),
+  );
+  r.post(
+    "/meal-plans/:id/log",
+    mutation(
+      writes,
+      mealPlanLogInput,
+      ({ userId, id, input, version, context }) =>
+        s.logMealPlan(userId, id, input, version, context),
+      { versioned: true, status: 201 },
+    ),
+  );
   r.get("/food-catalogue", async (req, res) =>
-    res.json(await s.searchCatalogue(catalogueQuery.parse(req.query))),
+    res.json(
+      await s.searchCatalogue(
+        currentUser(res).id,
+        catalogueQuery.parse(req.query),
+      ),
+    ),
+  );
+  r.get("/food-catalogue/:id", async (req, res) =>
+    res.json(
+      await s.getCatalogueFood(
+        currentUser(res).id,
+        idSchema.parse(req.params.id),
+      ),
+    ),
+  );
+  r.post(
+    "/food-catalogue/:id/favourite",
+    mutation(
+      writes,
+      foodFavouriteInput,
+      ({ userId, id, input, version, context }) =>
+        s.favouriteCatalogue(userId, id, input.favourite, version, context),
+      { versioned: true },
+    ),
   );
   r.get("/nutrition-goals", async (req, res) =>
     res.json(await s.getGoals(currentUser(res).id)),
@@ -88,6 +186,13 @@ export function nutritionRoutes(s: NutritionService, writes: WritesService) {
       { status: 201 },
     ),
   );
+  r.get("/foods/:id/photo", async (req, res) => {
+    const photo = await s.getPhoto(
+      currentUser(res).id,
+      idSchema.parse(req.params.id),
+    );
+    res.set("Cache-Control", "private, no-store").type("jpeg").send(photo);
+  });
   r.get("/foods/:id", async (req, res) =>
     res.json(
       await s.getFood(currentUser(res).id, idSchema.parse(req.params.id)),

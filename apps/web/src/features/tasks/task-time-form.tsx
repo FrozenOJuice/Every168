@@ -60,6 +60,7 @@ export function TaskTimeForm({
   );
   return (
     <form
+      autoComplete="off"
       className="stack"
       onSubmit={(e) => {
         e.preventDefault();

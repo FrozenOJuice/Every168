@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("normal scope exposes Calendar, Fitness and Food while unfinished areas stay unavailable", async ({
+test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished areas stay unavailable", async ({
   page,
 }, info) => {
   test.skip(
@@ -27,6 +27,7 @@ test("normal scope exposes Calendar, Fitness and Food while unfinished areas sta
     "Calendar",
     "Fitness",
     "Food",
+    "Tasks",
   ]);
   await expect(page.locator(".assistant-launcher")).toHaveCount(0);
   await expect(page.locator(".slot-quick-add")).toHaveCount(24);
@@ -79,7 +80,7 @@ test("normal scope exposes Calendar, Fitness and Food while unfinished areas sta
     page
       .getByRole("navigation", { name: "Food navigation", exact: true })
       .getByRole("link"),
-  ).toHaveText(["Today", "Library"]);
+  ).toHaveText(["Today", "Meals", "Foods"]);
   for (const resource of [
     "foods",
     "food-catalogue?search=oats",
@@ -89,14 +90,26 @@ test("normal scope exposes Calendar, Fitness and Food while unfinished areas sta
     "weight-entries",
   ])
     expect((await page.request.get(`/api/v1/${resource}`)).status()).toBe(200);
+  await navigation.getByRole("link", { name: "Tasks", exact: true }).click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Tasks views", exact: true })
+      .getByRole("link"),
+  ).toHaveText(["Inbox", "Today", "Upcoming", "All tasks", "Projects"]);
+  await expect(
+    page.getByLabel("Quick task title", { exact: true }),
+  ).toBeVisible();
+  for (const resource of [
+    "tasks?date=2026-10-27&view=all",
+    "task-projects",
+    "tasks/day-links?date=2026-10-27",
+  ])
+    expect((await page.request.get(`/api/v1/${resource}`)).status()).toBe(200);
   for (const path of [
     "/assistant",
     "/goals",
     "/routines",
     "/unscheduled",
-    "/tasks",
-    `/tasks?task=${randomUUID()}`,
-    `/tasks?view=projects&project=${randomUUID()}`,
     "/fitness/programs",
     "/fitness/programs/new",
     `/fitness/programs/${randomUUID()}`,
@@ -110,9 +123,6 @@ test("normal scope exposes Calendar, Fitness and Food while unfinished areas sta
   }
   for (const path of [
     "dashboard",
-    "tasks?date=2026-10-27&view=all",
-    "task-projects",
-    `tasks/${randomUUID()}`,
     "goals",
     "routines",
     "calendar/backlog",
@@ -242,7 +252,7 @@ test("My workouts fills responsive rows and paginates a shorter phone list", asy
   ).toBe(true);
 });
 
-test("core Calendar never requests deferred Task actions for retained plans or recorded time", async ({
+test("normal Calendar opens task plans and recorded task time through the restored workspace", async ({
   page,
 }, info) => {
   test.skip(
@@ -252,77 +262,77 @@ test("core Calendar never requests deferred Task actions for retained plans or r
   const signup = await page.request.post("/api/__test/register", {
     headers: { Origin: "http://localhost:3100" },
     data: {
-      name: "Retained Calendar",
-      email: `retained-calendar-${randomUUID()}@example.com`,
+      name: "Task Calendar",
+      email: `task-calendar-${randomUUID()}@example.com`,
       password: "Synthetic-calendar-password-123",
     },
   });
   expect(signup.ok()).toBe(true);
-  const post = async (path: string, data: object) => {
+  const post = async (path: string, data: object, version?: number) => {
     const response = await page.request.post(`/api/v1/${path}`, {
       headers: {
         Origin: "http://localhost:3100",
         "Idempotency-Key": randomUUID(),
+        ...(version ? { "If-Match": `"${version}"` } : {}),
       },
       data,
     });
     expect(response.ok()).toBe(true);
     return response.json();
   };
-  const block = await post("time-blocks", {
-    title: "Retained plan",
-    startsAt: "2026-10-27T12:00:00Z",
-    endsAt: "2026-10-27T13:00:00Z",
+  const task = await post("tasks", {
+    title: "Restored task work",
+    inbox: false,
+    plannedDate: "2026-10-27",
   });
-  const entry = await post("time-entries", {
-    title: "Retained actual work",
-    startsAt: "2026-10-27T12:00:00Z",
-    endsAt: "2026-10-27T13:00:00Z",
-    timeBlockId: block.id,
-  });
-  // Exercise the retained task-time UI shape; real retained data and accounting
-  // are covered by the core/preview PostgreSQL boundary test.
-  await page.route("**/api/v1/weeks/**", async (route) => {
-    const response = await route.fetch();
-    const week = await response.json();
-    week.entries = week.entries.map((row: { id: string }) =>
-      row.id === entry.id
-        ? { ...row, sourceType: "task_time", sourceId: randomUUID() }
-        : row,
-    );
-    await route.fulfill({ response, json: week });
-  });
-  const taskRequests: string[] = [];
-  page.on("request", (request) => {
-    if (
-      /\/api\/v1\/(tasks|task-projects|task-times|task-schedules)([/?]|$)/.test(
-        new URL(request.url()).pathname,
-      )
-    )
-      taskRequests.push(new URL(request.url()).pathname);
-  });
+  await post(
+    `tasks/${task.id}/schedules`,
+    {
+      startsAt: "2026-10-27T12:00:00Z",
+      endsAt: "2026-10-27T13:00:00Z",
+    },
+    task.version,
+  );
+  const current = await (
+    await page.request.get(`/api/v1/tasks/${task.id}`)
+  ).json();
+  await post(
+    `tasks/${task.id}/times`,
+    { startsAt: "2026-10-27T12:05:00Z", endsAt: "2026-10-27T12:35:00Z" },
+    current.task.version,
+  );
   await page.goto("/?date=2026-10-27&view=day");
   const grid = page.getByRole("region", {
     name: "Daily time grid",
     exact: true,
   });
   await grid
-    .getByRole("button", { name: /Retained actual work.*recorded/ })
-    .click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(
-    "Its editing workspace is not available yet.",
-  );
+    .getByRole("button", { name: /Restored task work.*planned/ })
+    .dblclick();
+  const plan = page.getByRole("dialog", { name: "Edit plan", exact: true });
   await expect(
-    dialog.getByRole("link", { name: "Open task", exact: true }),
-  ).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await grid.getByRole("button", { name: /Retained plan.*planned/ }).dblclick();
-  await expect(
-    page.getByRole("dialog", { name: "Edit plan", exact: true }),
+    plan.getByRole("link", { name: "Open task", exact: true }),
   ).toBeVisible();
+  await plan.getByRole("link", { name: "Open task", exact: true }).click();
   await expect(
-    page.getByText("Could not load task link.", { exact: false }),
-  ).toHaveCount(0);
-  expect(taskRequests).toEqual([]);
+    page.getByRole("dialog", { name: "Task details", exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`task=${task.id}`));
+  await page.goto("/?date=2026-10-27&view=day");
+  await grid
+    .getByRole("button", { name: /Restored task work.*recorded/ })
+    .click();
+  const record = page.getByRole("dialog", {
+    name: "Recorded activity",
+    exact: true,
+  });
+  await expect(
+    record.getByRole("link", { name: "Open task", exact: true }),
+  ).toBeVisible();
+  await record.getByRole("link", { name: "Open task", exact: true }).click();
+  const detail = page.getByRole("dialog", {
+    name: "Task details",
+    exact: true,
+  });
+  await expect(detail).toContainText("30 minutes");
 });

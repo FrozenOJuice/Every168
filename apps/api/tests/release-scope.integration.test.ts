@@ -5,7 +5,7 @@ import { testApp, origin, commandHeaders } from "./helpers.js";
 const { app, deps, serve, signUp } = testApp("core");
 const previewApp = testApp("preview").app;
 
-it("enables Food in normal scope while other unfinished areas remain gated", async () => {
+it("enables Food and Tasks in normal scope while other unfinished areas remain gated", async () => {
   const { cookie } = await signUp();
   const write = (path: string, data: object, method: "post" | "put" = "post") =>
     request(app)
@@ -50,13 +50,7 @@ it("enables Food in normal scope while other unfinished areas remain gated", asy
   expect(
     feed.entries.map((e: { source: { type: string } }) => e.source.type),
   ).toContain("food_entry");
-  for (const path of [
-    "dashboard",
-    "tasks?date=2026-10-27&view=all",
-    "goals",
-    "routines",
-    "training-programs",
-  ])
+  for (const path of ["dashboard", "goals", "routines", "training-programs"])
     await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(404);
 });
 
@@ -125,7 +119,7 @@ it("defers program APIs while retaining preview programs and ordinary workouts",
     .expect(200);
 });
 
-it("defers all Tasks endpoints and feed contributions while retaining preview data and Calendar time", async () => {
+it("enables retained Tasks in normal scope with owner isolation and one Calendar accounting source", async () => {
   const { cookie } = await signUp();
   const preview = previewApp;
   const write = async (path: string, data: object, version?: number) => {
@@ -172,39 +166,40 @@ it("defers all Tasks endpoints and feed contributions while retaining preview da
     "task-projects",
     `task-projects/${project.id}`,
   ])
-    await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(404);
-  for (const [method, path] of [
-    ["post", "tasks"],
-    ["put", `tasks/${task.id}`],
-    ["put", `tasks/${task.id}/future`],
-    ["put", `tasks/${task.id}/state`],
-    ["post", `tasks/${task.id}/duplicate`],
-    ["post", `tasks/${task.id}/move`],
-    ["delete", `tasks/${task.id}`],
-    ["post", `tasks/${task.id}/schedules`],
-    ["delete", `task-schedules/${schedule.id}`],
-    ["post", `tasks/${task.id}/times`],
-    ["put", `task-times/${time.body.id}`],
-    ["delete", `task-times/${time.body.id}`],
-    ["post", "task-projects"],
-    ["put", `task-projects/${project.id}`],
-    ["delete", `task-projects/${project.id}`],
-  ] as const)
-    await request(app)
-      [method](`/api/v1/${path}`)
-      .set("Cookie", cookie)
-      .set("Origin", origin)
-      .set(commandHeaders())
-      .send({})
-      .expect(404);
+    await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(200);
+  const other = (await signUp()).cookie;
+  for (const path of [
+    `tasks/${task.id}`,
+    `task-projects/${project.id}`,
+    `tasks/for-time/${time.body.id}`,
+  ])
+    await request(app).get(`/api/v1/${path}`).set("Cookie", other).expect(404);
+  expect(
+    (
+      await request(app)
+        .get(`/api/v1/tasks/for-block/${schedule.id}`)
+        .set("Cookie", other)
+        .expect(200)
+    ).body,
+  ).toEqual({ taskId: null });
+  await request(app)
+    .put(`/api/v1/tasks/${task.id}/state`)
+    .set("Cookie", other)
+    .set("Origin", origin)
+    .set(commandHeaders(current.version))
+    .send({ status: "done" })
+    .expect(404);
   const activity = (
     await request(app)
       .get("/api/v1/calendar/activity?from=2026-10-27&to=2026-10-27")
       .set("Cookie", cookie)
       .expect(200)
   ).body;
-  expect(activity.entries).toEqual([]);
-  expect(activity.truncatedSources).toEqual([]);
+  expect(
+    activity.entries.some(
+      (entry: { domain: string }) => entry.domain === "Tasks",
+    ),
+  ).toBe(true);
   const week = (
     await request(app)
       .get("/api/v1/weeks/2026-10-27")

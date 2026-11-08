@@ -175,12 +175,12 @@ export function WorkoutQuickTargets({
         </p>
       )}
       <div
-        className="fitness-inline-editor fitness-rest-disclosure"
+        className="inline-editor fitness-rest-disclosure"
         data-open={restExpanded}
       >
         <button
           type="button"
-          className="fitness-inline-editor-heading"
+          className="inline-editor-heading"
           disabled={disabled || !restAvailable}
           aria-label="Rest between sets"
           aria-describedby={
@@ -207,7 +207,7 @@ export function WorkoutQuickTargets({
             </span>
           )}
           <ChevronDown
-            className="fitness-disclosure-chevron"
+            className="disclosure-chevron"
             size={16}
             aria-hidden="true"
           />

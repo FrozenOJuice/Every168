@@ -1,3 +1,4 @@
+import { selectCalendarScope } from "./helpers/calendar-form";
 import {
   clickCalendarEditorAction,
   expectCalendarField,
@@ -179,9 +180,9 @@ test("calendar routines, date-only plans, reuse, search, quick actions and adjus
   await day
     .getByRole("button", { name: /Training routine.*planned/ })
     .dblclick();
-  await dialog.getByRole("button", { name: "Edit repeating rule" }).click();
-  await page.getByLabel("Duration (minutes)").fill("30");
-  await dialog.getByRole("button", { name: "Save entire series" }).click();
+  await selectCalendarScope(dialog, "all");
+  await fillCalendarField(dialog, "End", "2026-09-07T13:30");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await day
     .getByRole("button", { name: "Select 2026-09-07", exact: true })

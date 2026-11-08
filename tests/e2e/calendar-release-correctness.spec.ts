@@ -96,10 +96,10 @@ test("recorded workouts show clear overnight dates, active time and a Fitness li
     summary.getByRole("heading", { name: "Upper Body", exact: true }),
   ).toBeVisible();
   await expect(summary.locator("time").nth(0)).toHaveText(
-    "Oct 28, 2026 · 10:25 PM",
+    "Oct 28, 2026 · 22:25",
   );
   await expect(summary.locator("time").nth(1)).toHaveText(
-    "Oct 29, 2026 · 2:26 PM",
+    "Oct 29, 2026 · 14:26",
   );
   await expect(summary.locator(".calendar-workout-duration")).toContainText(
     "15h 1m",

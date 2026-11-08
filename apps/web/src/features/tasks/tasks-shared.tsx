@@ -44,6 +44,7 @@ export function TaskDialog({
   return (
     <Dialog
       title={title}
+      busy={form.busy}
       onClose={async () => {
         if (
           !form.busy &&

@@ -23,7 +23,7 @@ import {
   type ExerciseSort,
 } from "@168hours/contracts";
 import { api } from "@/lib/api";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { ExerciseMuscleTags } from "./exercise-muscle-tags";
 import { ExerciseLibraryControls } from "./exercise-library-controls";
 import { ExerciseLibraryCard } from "./exercise-library-card";
@@ -583,10 +583,9 @@ export function ExerciseLibrary({
           !custom.error &&
           !filtered.length &&
           !custom.hasNextPage && (
-            <div className="fitness-quiet-empty">
-              <h3>{emptyState.title}</h3>
-              <p>{emptyState.description}</p>
-            </div>
+            <Empty description={emptyState.description}>
+              {emptyState.title}.
+            </Empty>
           )}
         {refreshError && (
           <ErrorState

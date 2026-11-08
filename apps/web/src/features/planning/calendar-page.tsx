@@ -1,4 +1,5 @@
 "use client";
+import { FoodWriteProvider } from "@/features/food/food-write-provider";
 import { features } from "@/lib/release";
 import { calendarSchedulingSources } from "./calendar-scheduling";
 import { CalendarSourceLink } from "./calendar-source-link";
@@ -45,7 +46,16 @@ import type {
   CalendarDraft,
 } from "./calendar-layout";
 
-export function CalendarPage({
+export function CalendarPage(props: Parameters<typeof CalendarWorkspace>[0]) {
+  const { user } = useMe();
+  return (
+    <FoodWriteProvider key={user.id}>
+      <CalendarWorkspace {...props} />
+    </FoodWriteProvider>
+  );
+}
+
+function CalendarWorkspace({
   initialNow,
   date,
   view: requestedView,
@@ -575,18 +585,6 @@ export function CalendarPage({
                   mode: "series",
                   seriesSource: block,
                   date: selected,
-                });
-              }}
-              onSeries={(seriesId) => {
-                setEditor(null);
-                setOverlay({
-                  mode: "series",
-                  seriesId,
-                  occurrenceDate:
-                    editor.allDayItem?.occurrenceDate ??
-                    (editor.item && "occurrenceDate" in editor.item
-                      ? (editor.item.occurrenceDate ?? undefined)
-                      : undefined),
                 });
               }}
               onSaved={(result) => {

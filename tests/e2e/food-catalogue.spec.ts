@@ -44,12 +44,50 @@ test("Today shows empty nutrition, optional targets and directly logged catalogu
   await page.getByRole("button", { name: "Log food", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Log food", exact: true });
   await dialog
-    .getByLabel("Find food, meals or recipes", { exact: true })
+    .getByLabel("Find food or meals", { exact: true })
     .fill("cheese souffle");
   await dialog
-    .getByRole("button", { name: "Review Cheese souffle", exact: true })
+    .getByRole("button", { name: "Choose Cheese souffle", exact: true })
     .click();
-  await dialog.getByRole("button", { name: "Use food", exact: true }).click();
+  await dialog.getByLabel("Amount eaten", { exact: true }).fill("50");
+  const preview = dialog.getByRole("region", {
+    name: "Nutrition for this entry",
+  });
+  await expect(preview).toContainText("102 kcal");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: info.outputPath("logging-nutrition-preview.png"),
+  });
+  await dialog
+    .getByRole("button", { name: "Change food", exact: true })
+    .click();
+  const discard = page.getByRole("dialog", {
+    name: "Discard changes?",
+    exact: true,
+  });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: /keep|stay|cancel/i }).click();
+  await expect(dialog.getByLabel("Amount eaten", { exact: true })).toHaveValue(
+    "50",
+  );
+  await dialog
+    .getByRole("button", { name: "Change food", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Discard changes?", exact: true })
+    .getByRole("button", { name: /discard/i })
+    .click();
+  await expect(
+    dialog.getByLabel("Find food or meals", { exact: true }),
+  ).toHaveValue("cheese souffle");
+  await dialog
+    .getByRole("button", { name: "Choose Cheese souffle", exact: true })
+    .click();
   await dialog.getByLabel("Amount eaten", { exact: true }).fill("50");
   await dialog.getByRole("button", { name: "Log food", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -106,63 +144,71 @@ test("catalogue source portions scale correctly in logging and retained recipe d
   page,
 }) => {
   await setup(page);
-  await foodView(page, "Recipes");
-  await page
-    .getByRole("button", { name: "Create recipe", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Create recipe",
-    exact: true,
-  });
+  await foodView(page, "Meals");
+  await page.getByRole("link", { name: "Create meal", exact: true }).click();
+  const dialog = page.getByRole("region", { name: "Create meal", exact: true });
   await dialog
-    .getByLabel("Recipe name", { exact: true })
+    .getByLabel("Meal name", { exact: true })
     .fill("Shared catalogue recipe");
   await dialog
-    .getByLabel("Find a food", { exact: true })
+    .getByRole("button", { name: "Add ingredient", exact: true })
+    .click();
+  await dialog
+    .getByLabel("Find food or meals", { exact: true })
     .fill("cheese souffle");
   await dialog
-    .getByRole("button", { name: "Review Cheese souffle", exact: true })
+    .getByRole("button", { name: "Add Cheese souffle", exact: true })
     .click();
-  await dialog.getByRole("button", { name: "Use food", exact: true }).click();
   await dialog
     .getByLabel("Amount of Cheese souffle · 100 g", { exact: true })
     .fill("2");
-  await dialog
-    .getByLabel("Unit for ingredient 1", { exact: true })
-    .selectOption("415");
-  await dialog.getByLabel("Recipe yield (portions)", { exact: true }).fill("4");
+  await dialog.getByLabel("Unit for ingredient 1", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /^250 ml \(/ }).click();
+  await dialog.getByLabel("Makes (portions)", { exact: true }).fill("4");
   await dialog.getByText("Add ingredient", { exact: true }).click();
-  await dialog.getByLabel("Find a food", { exact: true }).fill("oats");
-  await dialog.getByLabel("Find a food", { exact: true }).press("Enter");
-  await expect(dialog.getByLabel("Recipe name", { exact: true })).toHaveValue(
+  await dialog.getByLabel("Find food or meals", { exact: true }).fill("oats");
+  await dialog.getByLabel("Find food or meals", { exact: true }).press("Enter");
+  await dialog
+    .getByRole("button", { name: "Close ingredient search", exact: true })
+    .click();
+  await expect(dialog.getByLabel("Meal name", { exact: true })).toHaveValue(
     "Shared catalogue recipe",
   );
 
   await dialog
-    .getByRole("button", { name: "Create recipe", exact: true })
+    .getByRole("button", { name: "Double batch", exact: true })
     .click();
+  await expect(
+    dialog.getByLabel("Makes (portions)", { exact: true }),
+  ).toHaveValue("8");
+  await expect(
+    dialog.getByLabel("Amount of Cheese souffle · 100 g", { exact: true }),
+  ).toHaveValue("4");
+  await dialog.getByRole("button", { name: "Save meal", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const recipe = (
-    await (await page.request.get("/api/v1/foods?kind=recipe")).json()
+    await (
+      await page.request.get("/api/v1/foods?kind=meal&hasRecipe=true")
+    ).json()
   ).items[0];
   expect(recipe.calories).toBeCloseTo(102.3876);
   expect(recipe.ingredients[0]).toMatchObject({
     foodId: null,
-    quantity: 2.0076,
+    quantity: 4.0152,
     source: { code: "2" },
   });
   await foodView(page, "Today");
   await page.getByRole("button", { name: "Log food", exact: true }).click();
   const log = page.getByRole("dialog", { name: "Log food", exact: true });
   await log
-    .getByLabel("Find food, meals or recipes", { exact: true })
+    .getByLabel("Find food or meals", { exact: true })
     .fill("cheese souffle");
   await log
-    .getByRole("button", { name: "Review Cheese souffle", exact: true })
+    .getByRole("button", { name: "Choose Cheese souffle", exact: true })
     .click();
-  await log.getByRole("button", { name: "Use food", exact: true }).click();
   await log.getByLabel("Amount eaten", { exact: true }).fill("1");
-  await log.getByLabel("Amount unit", { exact: true }).selectOption("341");
+  await log.getByLabel("Amount unit", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /^100 ml \(/ }).click();
   await log.getByRole("button", { name: "Log food", exact: true }).click();
   await expect(log).toHaveCount(0);
   const entries = (
@@ -206,7 +252,7 @@ test("uncertain target saves recover exactly once with their original revision",
   ).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Cancel", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await page.reload();
   await page
     .getByRole("button", { name: "Retry saved change", exact: true })
@@ -220,4 +266,42 @@ test("uncertain target saves recover exactly once with their original revision",
     await page.request.get("/api/v1/nutrition-goals")
   ).json();
   expect(goals).toMatchObject({ version: 2, carbsG: 250, calories: null });
+});
+
+test("catalogue favourites are quick logging choices with current nutrition", async ({
+  page,
+}) => {
+  await setup(page);
+  const catalogue = await (
+    await page.request.get("/api/v1/food-catalogue?search=cheese%20souffle")
+  ).json();
+  const food = catalogue.items.find(
+    (f: { name: string }) => f.name === "Cheese souffle",
+  );
+  await page.goto(`/food/catalogue/${food.id}?date=2026-11-03`);
+  const favourite = page.getByRole("button", { name: /favourite/i });
+  await favourite.click();
+  await expect(favourite).toHaveAttribute("aria-pressed", "true");
+  await foodView(page, "Today");
+  await expect(page).toHaveURL(/\/food\?view=day/);
+  await page.getByRole("button", { name: "Log food", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Log food", exact: true });
+  await dialog
+    .getByRole("region", { name: "Quick favourites" })
+    .getByRole("button", { name: "Log Cheese souffle" })
+    .click();
+  await expect(dialog.getByLabel("Amount eaten", { exact: true })).toHaveValue(
+    "100",
+  );
+  await expect(
+    dialog.getByRole("region", { name: "Nutrition for this entry" }),
+  ).toContainText("204 kcal");
+  await dialog.getByRole("button", { name: "Log food", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const entries = await (await page.request.get("/api/v1/food-entries")).json();
+  expect(entries.items[0]).toMatchObject({
+    catalogueId: food.id,
+    quantity: 1,
+    caloriesSnapshot: 204,
+  });
 });

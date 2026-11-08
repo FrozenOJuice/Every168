@@ -1,3 +1,5 @@
+import { formatClockMinute } from "@/lib/format";
+import { useCalendarTime } from "./use-calendar-time";
 import { useId, useRef } from "react";
 import {
   HOUR_HEIGHT,
@@ -30,6 +32,7 @@ export function CalendarTimeAxis({
   onFinish: () => void;
   clockChange: boolean;
 }) {
+  const { timeFormat } = useCalendarTime();
   const hintId = useId();
   const drag = useRef<{
     pointerId: number;
@@ -40,7 +43,7 @@ export function CalendarTimeAxis({
   if (clockChange) return <div className="hour-axis" aria-hidden="true" />;
   return (
     <div
-      className="hour-axis"
+      className={"hour-axis" + (timeFormat === "12h" ? " is-12-hour" : "")}
       role="slider"
       tabIndex={0}
       aria-label="Hour spacing"
@@ -134,13 +137,12 @@ export function CalendarTimeAxis({
             aria-hidden="true"
             style={{ top: (minute / 60) * hourHeight }}
           >
-            {String(Math.floor(minute / 60)).padStart(2, "0")}:
-            {String(minute % 60).padStart(2, "0")}
+            {formatClockMinute(minute, timeFormat)}
           </span>
         );
       })}
       <span className="hour-axis-end" aria-hidden="true">
-        24:00
+        {formatClockMinute(1440, timeFormat)}
       </span>
     </div>
   );

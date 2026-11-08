@@ -130,10 +130,7 @@ test("failed later exercise pages keep the loaded cards and retry appends withou
   await expect(retry).toBeVisible();
   expect(await names()).toEqual(before);
   await expect(
-    library.getByRole("heading", {
-      name: "No matching exercises",
-      exact: true,
-    }),
+    library.getByText("No matching exercises.", { exact: true }),
   ).toHaveCount(0);
   await retry.scrollIntoViewIfNeeded();
   await page.screenshot({

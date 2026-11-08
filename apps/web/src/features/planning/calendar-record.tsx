@@ -1,7 +1,8 @@
+import { useCalendarTime } from "./use-calendar-time";
 import { useCalendarInteractions } from "./calendar-interactions";
 import type { Week } from "@168hours/contracts";
-import { Check, Link2, TriangleAlert, Repeat } from "lucide-react";
-import { formatDate, formatTime } from "@/lib/format";
+import { Check, Link2, TriangleAlert } from "lucide-react";
+import { formatDate } from "@/lib/format";
 import { localDate } from "@168hours/domain-utils";
 import type { CalendarRecord as Record } from "./calendar-layout";
 
@@ -28,6 +29,7 @@ export function CalendarRecord({
   next?: boolean;
   workoutCompleted?: boolean;
 }) {
+  const { formatTime } = useCalendarTime();
   const interaction = useCalendarInteractions();
   const { item, kind } = record;
   const resizing =
@@ -126,12 +128,6 @@ export function CalendarRecord({
             <span className="record-meta">{formatDate(date ?? startDate)}</span>
           )}
           <span className="record-indicators">
-            {kind === "block" && record.item.seriesId && (
-              <span>
-                <Repeat size={12} aria-hidden="true" />
-                {record.item.isException ? "Exception" : "Repeats"}
-              </span>
-            )}
             {kind === "entry" && (
               <span>
                 <Check size={12} aria-hidden="true" />

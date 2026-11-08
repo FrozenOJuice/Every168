@@ -24,15 +24,15 @@ import { useState, useRef } from "react";
 import { Field, Form, Submit, useZodForm } from "@/components/ui/form";
 import { ErrorState, Loading } from "@/components/ui/feedback";
 import { invalidateCalendar } from "./invalidate-calendar";
-import { formatDate } from "@/lib/format";
 import { useCalendarInteractions } from "./calendar-interactions";
 import { CalendarEditorActions } from "./calendar-editor-actions";
 import {
   CalendarDateField,
+  CalendarEditorSection,
+  CalendarEditorDisclosure,
   CalendarTimeField,
-  CalendarChoiceField,
 } from "./calendar-form-fields";
-import { repeatSummary } from "./calendar-repeating";
+import { ChoiceSelectField } from "@/components/ui/choice-select";
 
 export function CalendarSeriesEditor({
   id,
@@ -42,7 +42,9 @@ export function CalendarSeriesEditor({
   container,
   onClose,
   onSaved,
+  initialStopping = false,
 }: {
+  initialStopping?: boolean;
   id?: string;
   date: string;
   source?: Block | CalendarItem;
@@ -77,6 +79,7 @@ export function CalendarSeriesEditor({
   return (
     <SeriesForm
       key={id ?? source?.id ?? "new"}
+      initialStopping={initialStopping}
       series={q.data}
       source={source}
       date={date}
@@ -88,6 +91,7 @@ export function CalendarSeriesEditor({
   );
 }
 function SeriesForm({
+  initialStopping,
   series,
   source,
   date,
@@ -96,6 +100,7 @@ function SeriesForm({
   onClose,
   onSaved,
 }: {
+  initialStopping: boolean;
   series?: CalendarSeries;
   source?: Block | CalendarItem;
   date: string;
@@ -123,7 +128,7 @@ function SeriesForm({
   const kind = series?.kind ?? (sourceItem ? "all_day" : "timed");
   const [preserve, setPreserve] = useState(true);
   const [formBusy, setFormBusy] = useState(false);
-  const [stopping, setStopping] = useState(false);
+  const [stopping, setStopping] = useState(initialStopping);
   const schema = z.object({
     ...seriesInput.shape,
     startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -269,7 +274,7 @@ function SeriesForm({
           series={series}
           date={date}
           disabled={remove.isPending}
-          onCancel={() => setStopping(false)}
+          onCancel={initialStopping ? onClose : () => setStopping(false)}
           onStop={(date) => remove.mutate({ operation: "stop", date })}
         />
       ) : (
@@ -278,6 +283,30 @@ function SeriesForm({
           disabled={remove.isPending || interaction?.busy}
           footer={
             <>
+              {series && (
+                <div className="calendar-editor-scope">
+                  {" "}
+                  <ChoiceSelectField
+                    options={[
+                      { value: "all", label: "Entire series" },
+                      {
+                        value: "following",
+                        label: "This and following occurrences",
+                      },
+                    ]}
+                    name="scope"
+                    label="Apply changes to"
+                    onChange={(value) =>
+                      form.setValue(
+                        "startDate",
+                        value === "following"
+                          ? (occurrenceDate ?? series.startDate)
+                          : series.startDate,
+                      )
+                    }
+                  />
+                </div>
+              )}
               <button type="button" className="button" onClick={onClose}>
                 Cancel
               </button>
@@ -342,27 +371,133 @@ function SeriesForm({
             );
           }}
         >
-          <Field name="title" label="Title" />
-          {series && (
-            <>
-              <p className="muted text-small">{repeatSummary(series)}</p>
+          <CalendarEditorSection title="Details" enabled={false}>
+            <Field name="title" label="Title" />
+          </CalendarEditorSection>
+          <CalendarEditorSection title="Date & time">
+            <CalendarDateField
+              name="startDate"
+              label="First day"
+              timezone={series?.timezone ?? preferences.timezone}
+            />
+            {kind === "all_day" ? (
               <Field
-                name="scope"
-                label="Apply changes to"
-                onChange={(value) =>
-                  form.setValue(
-                    "startDate",
-                    value === "following"
-                      ? (occurrenceDate ?? series.startDate)
-                      : series.startDate,
-                  )
-                }
-              >
-                <option value="all">Entire series</option>
-                <option value="following">
-                  This and following occurrences
-                </option>
-              </Field>
+                name="dateSpan"
+                label="Days per occurrence"
+                type="number"
+                min={1}
+                max={31}
+              />
+            ) : (
+              <div className="calendar-paired-fields">
+                <CalendarTimeField name="startTime" label="Start time" />
+                <Field
+                  name="durationMinutes"
+                  label="Duration (minutes)"
+                  type="number"
+                  min={1}
+                  max={44640}
+                />
+              </div>
+            )}
+          </CalendarEditorSection>
+          <CalendarEditorSection title="Repeat" enabled={false}>
+            <ChoiceSelectField
+              name="frequency"
+              label="Repeat"
+              options={[
+                { value: "daily", label: "Daily" },
+                { value: "weekly", label: "Weekly" },
+              ]}
+            />
+            <Field
+              name="interval"
+              label={
+                frequency === "daily"
+                  ? "Repeat every (days)"
+                  : "Repeat every (weeks)"
+              }
+              type="number"
+              min={1}
+              max={52}
+            />
+            {frequency === "weekly" && (
+              <div>
+                <span className="text-small">Repeat on</span>
+                <div
+                  className="weekday-choices"
+                  role="group"
+                  aria-label="Repeat on"
+                >
+                  {Array.from(
+                    { length: 7 },
+                    (_, index) => (preferences.weekStartsOn + index) % 7,
+                  ).map((day) => (
+                    <button
+                      type="button"
+                      className="button"
+                      key={day}
+                      aria-pressed={days.includes(day)}
+                      onClick={() =>
+                        form.setValue(
+                          "weekdays",
+                          days.includes(day)
+                            ? days.filter((d) => d !== day)
+                            : [...days, day],
+                          { shouldDirty: true, shouldValidate: true },
+                        )
+                      }
+                    >
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]}
+                    </button>
+                  ))}
+                </div>
+                {form.formState.errors.weekdays && (
+                  <p role="alert" className="error">
+                    Choose at least one weekday.
+                  </p>
+                )}
+              </div>
+            )}
+            <CalendarDateField
+              name="untilDate"
+              label="Repeat through"
+              timezone={series?.timezone ?? preferences.timezone}
+              fallbackDate={values.startDate}
+            />
+            {preview && (
+              <div className="calendar-repeat-preview">
+                <strong>{preview.occurrences.length} plans in this rule</strong>
+                {preview.skippedDates.length > 0 && (
+                  <p>
+                    Missing clock times skipped:{" "}
+                    {preview.skippedDates.join(", ")}.
+                  </p>
+                )}
+              </div>
+            )}
+          </CalendarEditorSection>
+          <CalendarEditorDisclosure
+            className="calendar-editor-notes"
+            title="Notes"
+            initiallyOpen={!!(series?.notes ?? source?.notes)}
+          >
+            {" "}
+            <Field
+              name="notes"
+              label="Notes (optional)"
+              hideLabel
+              type="textarea"
+              optional
+            />
+          </CalendarEditorDisclosure>
+          {series && (
+            <CalendarEditorDisclosure
+              className="calendar-editor-advanced"
+              title="Advanced"
+              initiallyOpen={!preserve}
+            >
+              {" "}
               <label className="calendar-all-day-toggle">
                 <input
                   type="checkbox"
@@ -371,137 +506,7 @@ function SeriesForm({
                 />
                 Replace individual edits
               </label>
-              <small>
-                {preserve
-                  ? "Individual edits stay as they are."
-                  : "Individual edits will be replaced."}{" "}
-                Deleted occurrences stay excluded.
-              </small>
-            </>
-          )}
-          <div className="calendar-paired-fields">
-            <CalendarDateField
-              name="startDate"
-              label="First day"
-              timezone={series?.timezone ?? preferences.timezone}
-            />
-            <CalendarDateField
-              name="untilDate"
-              label="Repeat through"
-              timezone={series?.timezone ?? preferences.timezone}
-              fallbackDate={values.startDate}
-            />
-          </div>
-          {kind === "all_day" ? (
-            <Field
-              name="dateSpan"
-              label="Days per occurrence"
-              type="number"
-              min={1}
-              max={31}
-            />
-          ) : (
-            <div className="calendar-paired-fields">
-              <CalendarTimeField name="startTime" label="Start time" />
-              <Field
-                name="durationMinutes"
-                label="Duration (minutes)"
-                type="number"
-                min={1}
-                max={44640}
-              />
-            </div>
-          )}
-          <CalendarChoiceField
-            name="frequency"
-            label="Repeat"
-            options={[
-              { value: "daily", label: "Daily" },
-              { value: "weekly", label: "Weekly" },
-            ]}
-          />
-          <Field
-            name="interval"
-            label={
-              frequency === "daily"
-                ? "Repeat every (days)"
-                : "Repeat every (weeks)"
-            }
-            type="number"
-            min={1}
-            max={52}
-          />
-          {frequency === "weekly" && (
-            <div>
-              <span className="text-small">Repeat on</span>
-              <div
-                className="weekday-choices"
-                role="group"
-                aria-label="Repeat on"
-              >
-                {Array.from(
-                  { length: 7 },
-                  (_, index) => (preferences.weekStartsOn + index) % 7,
-                ).map((day) => (
-                  <button
-                    type="button"
-                    className="button"
-                    key={day}
-                    aria-pressed={days.includes(day)}
-                    onClick={() =>
-                      form.setValue(
-                        "weekdays",
-                        days.includes(day)
-                          ? days.filter((d) => d !== day)
-                          : [...days, day],
-                        { shouldDirty: true, shouldValidate: true },
-                      )
-                    }
-                  >
-                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]}
-                  </button>
-                ))}
-              </div>
-              {form.formState.errors.weekdays && (
-                <p role="alert" className="error">
-                  Choose at least one weekday.
-                </p>
-              )}
-            </div>
-          )}
-          <Field
-            name="notes"
-            label="Notes (optional)"
-            type="textarea"
-            optional
-          />
-          <details>
-            <summary>Time zone settings</summary>
-            <Field
-              name="timezone"
-              label="Timezone"
-              help="This rule keeps its timezone when your account setting changes."
-            />
-          </details>
-          {preview && (
-            <div className="calendar-repeat-preview">
-              <strong>{preview.occurrences.length} plans in this rule</strong>
-              <p>{parsed.success ? repeatSummary(parsed.data) : ""}</p>
-              <p>
-                First dates:{" "}
-                {preview.occurrences
-                  .slice(0, 3)
-                  .map((o) => formatDate(o.date))
-                  .join(", ")}
-                {preview.occurrences.length > 3 ? "…" : ""}
-              </p>
-              {preview.skippedDates.length > 0 && (
-                <p>
-                  Missing clock times skipped: {preview.skippedDates.join(", ")}
-                  .
-                </p>
-              )}
-            </div>
+            </CalendarEditorDisclosure>
           )}
         </Form>
       )}
@@ -545,9 +550,6 @@ function StopRepeatingForm({
       }
       onSubmit={async (value) => onStop(value.date)}
     >
-      <p className="text-small">
-        Keep occurrences through this date and remove those starting later.
-      </p>
       <CalendarDateField
         name="date"
         autoFocus

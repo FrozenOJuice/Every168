@@ -1,4 +1,5 @@
 "use client";
+import { SaveNotice } from "@/components/ui/save-notice";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMe } from "@/features/identity/me";
@@ -25,7 +26,7 @@ export function CalendarWriteNotice() {
   }, [user.id]);
   if (!pending && !error) return null;
   return (
-    <div role="alert" className="notice">
+    <SaveNotice label="Calendar save recovery">
       <p>{error ?? "A previous Calendar change still needs confirmation."}</p>
       {pending && (
         <button
@@ -49,6 +50,6 @@ export function CalendarWriteNotice() {
           Retry same change
         </button>
       )}
-    </div>
+    </SaveNotice>
   );
 }

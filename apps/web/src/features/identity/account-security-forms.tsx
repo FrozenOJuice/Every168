@@ -23,6 +23,7 @@ export function AccountEmailForm({
         <BrandLink />
         <h1>{verification ? "Verify your email" : "Reset your password"}</h1>
         <Form
+          autoComplete="on"
           form={form}
           retrySafe={false}
           onSubmit={async ({ email }) => {
@@ -92,6 +93,7 @@ export function AccountLinkForm({
           </p>
         ) : (
           <Form
+            autoComplete="on"
             form={form}
             retrySafe={false}
             onSubmit={async (values) => {
@@ -137,6 +139,7 @@ export function ChangePasswordForm() {
       <h2>Change password</h2>
       <p>Changing your password signs out every session, including this one.</p>
       <Form
+        autoComplete="on"
         form={form}
         retrySafe={false}
         onSubmit={async (input) => {

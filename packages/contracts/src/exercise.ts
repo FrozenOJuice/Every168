@@ -310,6 +310,7 @@ export const strengthPlanInput = z
     title: z.string().trim().max(160),
     notes: notesSchema,
     isDraft: z.boolean().optional(),
+    favourite: z.boolean().optional(),
     exercises: z
       .array(
         z
@@ -351,6 +352,7 @@ export const strengthPlanSchema = recordSchema.extend({
   notes: notesSchema,
   kind: z.enum(["workout", "scheduled"]),
   isDraft: z.boolean(),
+  favourite: z.boolean(),
   timeBlockId: idSchema.nullable(),
   sessionId: idSchema.nullable(),
   exercises: z.array(
@@ -379,9 +381,13 @@ export const strengthScheduleInput = z
 export const strengthBeginInput = z
   .object({ startedAt: instantSchema })
   .strict();
+export const strengthPlanFavouriteInput = z
+  .object({ favourite: z.boolean() })
+  .strict();
 export const strengthPlanQuery = pageQuerySchema.extend({
   search: z.string().trim().max(160).default(""),
   readyOnly: z.enum(["true"]).optional(),
+  favourites: z.enum(["true", "false"]).optional(),
   kind: z.enum(["workout", "scheduled"]).default("workout"),
 });
 export type StrengthPlanInput = z.infer<typeof strengthPlanInput>;

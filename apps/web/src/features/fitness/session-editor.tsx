@@ -995,7 +995,6 @@ function SessionEditor({
               }
               headerActions={
                 <div className="fitness-session-editor-tools">
-                  {saveStatus}
                   <TooltipButton
                     type="button"
                     className="icon-button"
@@ -1032,7 +1031,7 @@ function SessionEditor({
               errors={fields}
               timing={
                 <details
-                  className="fitness-inline-editor"
+                  className="inline-editor"
                   open={timingOpen}
                   onToggle={(event) => {
                     if (event.currentTarget.open !== timingOpen)
@@ -1040,25 +1039,29 @@ function SessionEditor({
                   }}
                 >
                   <summary
-                    className="fitness-inline-editor-heading"
+                    className="inline-editor-heading"
                     role="button"
                     aria-expanded={timingOpen}
                   >
                     <Clock size={16} aria-hidden="true" />
                     {finished ? "Adjust workout time" : "Adjust start time"}
                     <ChevronDown
-                      className="fitness-disclosure-chevron"
+                      className="disclosure-chevron"
                       size={16}
                       aria-hidden="true"
                     />
                   </summary>
-                  <div className="form-stack" style={{ padding: 12 }}>
+                  <div
+                    className="form-stack"
+                    style={{ padding: "var(--space-3)" }}
+                  >
                     {timing}
                   </div>
                 </details>
               }
               notices={
                 <>
+                  {saveStatus}
                   <RestTimer
                     key={`${rest?.until ?? "idle"}:${restExtension}:${pausedAt ?? "running"}`}
                     until={rest ? rest.until + restExtension : null}

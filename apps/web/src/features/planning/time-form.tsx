@@ -1,11 +1,18 @@
 "use client";
+import { ChoiceSelectField } from "@/components/ui/choice-select";
+import { calendarRuleInput } from "./calendar-rule-input";
 import {
   CalendarOccurrenceOptions,
   changeOccurrence,
   convertPlan,
   type OccurrenceScope,
 } from "./calendar-repeating";
-import { CalendarDateField, CalendarChoiceField } from "./calendar-form-fields";
+import {
+  CalendarDateField,
+  CalendarChoiceField,
+  CalendarEditorSection,
+  CalendarEditorDisclosure,
+} from "./calendar-form-fields";
 import { invalidateCalendar } from "./invalidate-calendar";
 import { z } from "zod";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -17,6 +24,7 @@ import {
   dateSchema,
   seriesInput,
   timeEntryInput,
+  type CalendarSeries,
 } from "@168hours/contracts";
 import {
   daysBetween,
@@ -26,7 +34,7 @@ import {
 import { useMe } from "@/features/identity/me";
 import { api } from "@/lib/api";
 import { Field, Form, Submit, useZodForm } from "@/components/ui/form";
-import { formatDate, localTimeField } from "@/lib/format";
+import { localTimeField } from "@/lib/format";
 import {
   editorTimes,
   calendarInstant,
@@ -64,6 +72,7 @@ export function TimeForm({
   onCancel,
   leading,
   trailing,
+  series: loadedSeries,
 }: TimeEditor & {
   onSaved: (result: CalendarSaveResult) => void;
   compact?: boolean;
@@ -77,7 +86,9 @@ export function TimeForm({
   onCancel?: () => void;
   leading?: ReactNode;
   trailing?: ReactNode;
+  series?: CalendarSeries;
 }) {
+  const [series] = useState(loadedSeries);
   const [scope, setScope] = useState<OccurrenceScope>("this");
   const [preserve, setPreserve] = useState(true);
   const { preferences } = useMe();
@@ -138,10 +149,13 @@ export function TimeForm({
                 result.error.issues[0]?.message ?? "Choose a valid time.",
             });
         }
-      if (value.repeat === "never") return;
-      const repeatDate = value.allDay
-        ? value.allDayDate
-        : value.startsAt.slice(0, 10);
+      if (value.repeat === "never" || (series && scope === "this")) return;
+      const repeatDate =
+        series && scope === "all"
+          ? series.startDate
+          : value.allDay
+            ? value.allDayDate
+            : value.startsAt.slice(0, 10);
       if (
         !dateSchema.safeParse(value.repeatUntil).success ||
         !dateSchema.safeParse(repeatDate).success ||
@@ -206,16 +220,26 @@ export function TimeForm({
         : (linkedBlock?.id ?? null),
     startsAt: initial.startsAt,
     endsAt: initial.endsAt,
-    repeat: initialRepeat,
-    repeatUntil: "",
-    repeatFrequency: "weekly",
-    repeatInterval: 1,
-    repeatWeekdays: [weekday(initial.startsAt.slice(0, 10))],
+    repeat: series
+      ? series.interval > 1
+        ? "custom"
+        : series.frequency
+      : initialRepeat,
+    repeatUntil: series?.untilDate ?? "",
+    repeatFrequency: series?.frequency ?? "weekly",
+    repeatInterval: series?.interval ?? 1,
+    repeatWeekdays: series?.weekdays ?? [
+      weekday(initial.startsAt.slice(0, 10)),
+    ],
     allDay: !!allDayItem || initialAllDay,
     allDayDate: dates.date,
     allDayEndDate: dates.endDate,
     spansMultipleDays: dates.date !== dates.endDate,
   });
+  const focusTitle = form.setFocus;
+  useEffect(() => {
+    if (series) focusTitle("title");
+  }, [series, focusTitle]);
   const [
     start,
     end,
@@ -319,29 +343,6 @@ export function TimeForm({
     savedTimes,
     onDraftChange,
   ]);
-  const repeatDays = Array.from(
-    { length: 7 },
-    (_, index) => (weekStartsOn + index) % 7,
-  )
-    .filter((day) => repeatWeekdays.includes(day))
-    .map(
-      (day) =>
-        [
-          "Sunday",
-          "Monday",
-          "Tuesday",
-          "Wednesday",
-          "Thursday",
-          "Friday",
-          "Saturday",
-        ][day],
-    );
-  const repeatSummary =
-    frequency === "daily"
-      ? interval === 1
-        ? "Every day"
-        : `Every ${interval} days`
-      : `${interval === 1 ? "Every week" : `Every ${interval} weeks`} on ${repeatDays.join(", ")}`;
   function setEnd(start: string, milliseconds: number) {
     try {
       form.setValue(
@@ -364,6 +365,18 @@ export function TimeForm({
       footer={
         eventLayout ? (
           <>
+            {savedPlan?.seriesId && (
+              <div className="calendar-editor-scope">
+                <CalendarOccurrenceOptions
+                  scope={scope}
+                  onScope={(value) => {
+                    setScope(value);
+                    form.clearErrors("root");
+                  }}
+                />
+              </div>
+            )}
+
             <button type="button" className="button" onClick={onCancel}>
               Cancel
             </button>
@@ -373,6 +386,101 @@ export function TimeForm({
       }
       disabled={disabled || interaction?.busy}
       onSubmit={async (v, key) => {
+        const changedRule =
+          series &&
+          (v.repeatUntil !== series.untilDate ||
+            (v.repeat === "custom" ? v.repeatFrequency : v.repeat) !==
+              series.frequency ||
+            (v.repeat === "custom" ? v.repeatInterval : 1) !==
+              series.interval ||
+            [...v.repeatWeekdays].sort().join(",") !==
+              [...series.weekdays].sort().join(","));
+        if (changedRule && scope === "this")
+          throw new Error(
+            "Choose this and following occurrences or entire series to change repetition.",
+          );
+        if (changedRule && v.allDay !== !!allDayItem)
+          throw new Error(
+            "Save the timed or all-day change before changing repetition.",
+          );
+        if (
+          series &&
+          savedPlan &&
+          scope !== "this" &&
+          v.allDay === !!allDayItem
+        ) {
+          const draft = v.allDay
+            ? calendarItemInput.parse({
+                title: v.title,
+                notes: v.notes,
+                categoryId: v.categoryId,
+                goalId: v.goalId,
+                kind: "all_day",
+                date: v.allDayDate,
+                endDate: v.spansMultipleDays ? v.allDayEndDate : v.allDayDate,
+              })
+            : blockInput.parse({
+                title: v.title,
+                notes: v.notes,
+                categoryId: v.categoryId,
+                goalId: v.goalId,
+                startsAt: calendarInstant(
+                  v.startsAt,
+                  timezone,
+                  savedTimes?.startsAt,
+                ),
+                endsAt: calendarInstant(v.endsAt, timezone, savedTimes?.endsAt),
+              });
+          const input = calendarRuleInput(
+            series,
+            savedPlan,
+            draft,
+            {
+              untilDate: v.repeatUntil,
+              frequency:
+                v.repeat === "custom"
+                  ? v.repeatFrequency
+                  : (v.repeat as "daily" | "weekly"),
+              interval: v.repeat === "custom" ? v.repeatInterval : 1,
+              weekdays: v.repeatWeekdays,
+            },
+            scope,
+          );
+          const result = await api.updateCalendarSeries(
+            series.id,
+            {
+              ...input,
+              scope,
+              fromDate: savedPlan.occurrenceDate!,
+              preserveExceptions: preserve,
+            },
+            series.version,
+            key,
+          );
+          interaction?.history.record({
+            key,
+            kind: "series",
+            undoId: result.undoId,
+            blocks: result.blocks,
+            items: result.items,
+          });
+          await invalidateCalendar(cache);
+          onSaved(
+            "startsAt" in draft
+              ? { kind: "timed", startsAt: draft.startsAt }
+              : { kind: "all_day", date: draft.date! },
+          );
+          return;
+        }
+        if (
+          savedPlan &&
+          !series &&
+          v.repeat !== "never" &&
+          v.allDay !== !!allDayItem
+        )
+          throw new Error(
+            "Save the timed or all-day change before adding repetition.",
+          );
         if (savedPlan && v.allDay !== !!allDayItem) {
           const target = v.allDay
             ? {
@@ -423,7 +531,7 @@ export function TimeForm({
           );
           return;
         }
-        if (allDayItem && v.allDay) {
+        if (allDayItem && v.allDay && (!allowRepeat || v.repeat === "never")) {
           const input = calendarItemInput.parse({
             title: v.title,
             notes: v.notes,
@@ -486,22 +594,36 @@ export function TimeForm({
           });
           if (allowRepeat && v.repeat !== "never") {
             const result = await api.createCalendarSeries(
-              seriesInput.parse({
-                title: v.title,
-                notes: v.notes,
-                categoryId: v.categoryId,
-                goalId: v.goalId,
-                kind: "all_day",
-                dateSpan: daysBetween(input.date!, input.endDate!) + 1,
-                timezone,
-                startDate: v.allDayDate,
-                untilDate: v.repeatUntil,
-                startMinute: 0,
-                durationMinutes: 1440,
-                frequency: v.repeat === "custom" ? v.repeatFrequency : v.repeat,
-                interval: v.repeat === "custom" ? v.repeatInterval : 1,
-                weekdays: v.repeatWeekdays,
-              }),
+              {
+                ...seriesInput.parse({
+                  title: v.title,
+                  notes: v.notes,
+                  categoryId: v.categoryId,
+                  goalId: v.goalId,
+                  kind: "all_day",
+                  dateSpan: daysBetween(input.date!, input.endDate!) + 1,
+                  timezone,
+                  startDate: v.allDayDate,
+                  untilDate: v.repeatUntil,
+                  startMinute: 0,
+                  durationMinutes: 1440,
+                  frequency:
+                    v.repeat === "custom" ? v.repeatFrequency : v.repeat,
+                  interval: v.repeat === "custom" ? v.repeatInterval : 1,
+                  weekdays: v.repeatWeekdays,
+                }),
+                ...(savedPlan
+                  ? {
+                      source: {
+                        kind: allDayItem
+                          ? ("item" as const)
+                          : ("block" as const),
+                        id: savedPlan.id,
+                        version: savedPlan.version,
+                      },
+                    }
+                  : {}),
+              },
               key,
             );
             interaction?.history.record({
@@ -555,7 +677,21 @@ export function TimeForm({
             interval: v.repeat === "custom" ? v.repeatInterval : 1,
             weekdays: v.repeatWeekdays,
           });
-          const result = await api.createCalendarSeries(input, key);
+          const result = await api.createCalendarSeries(
+            {
+              ...input,
+              ...(savedPlan
+                ? {
+                    source: {
+                      kind: "block" as const,
+                      id: savedPlan.id,
+                      version: savedPlan.version,
+                    },
+                  }
+                : {}),
+            },
+            key,
+          );
           interaction?.history.record({
             key,
             kind: "series",
@@ -663,432 +799,442 @@ export function TimeForm({
           calendar.
         </p>
       )}
-      <Field name="title" label="Title" />
-      {savedPlan?.seriesId && (
-        <CalendarOccurrenceOptions
-          scope={scope}
-          onScope={setScope}
-          preserve={preserve}
-          onPreserve={setPreserve}
-        />
-      )}
-      {kind === "block" && allowAllDay && (
-        <label className="calendar-all-day-toggle">
-          <input
-            type="checkbox"
-            {...allDayRegistration}
-            onChange={(event) => {
-              if (event.target.checked) {
-                try {
-                  const dates = coveredPlanDates(
-                    calendarInstant(
-                      form.getValues("startsAt"),
-                      timezone,
-                      savedTimes?.startsAt,
-                    ),
-                    calendarInstant(
-                      form.getValues("endsAt"),
-                      timezone,
-                      savedTimes?.endsAt,
-                    ),
-                    timezone,
-                  );
-                  timedRange.current = {
-                    start: form.getValues("startsAt"),
-                    end: form.getValues("endsAt"),
-                    ...dates,
-                  };
-                  form.setValue("allDayDate", dates.date);
-                  form.setValue("allDayEndDate", dates.endDate);
-                  form.setValue(
-                    "spansMultipleDays",
-                    dates.date !== dates.endDate,
-                  );
-                } catch {
-                  /* Invalid time fields remain editable when switching back. */
-                }
-              } else {
-                const selectedDate = form.getValues("allDayDate");
-                const previous = form.getValues("startsAt");
-                if (dateSchema.safeParse(selectedDate).success) {
-                  const next = selectedDate + previous.slice(10);
-                  form.setValue("startsAt", next);
-                  const last = form.getValues("spansMultipleDays")
-                    ? form.getValues("allDayEndDate")
-                    : selectedDate;
-                  if (
-                    selectedDate === timedRange.current.date &&
-                    last === timedRange.current.endDate
-                  ) {
-                    form.setValue("startsAt", timedRange.current.start);
-                    form.setValue("endsAt", timedRange.current.end);
-                    void allDayRegistration.onChange(event);
-                    return;
-                  }
-                  const oldEnd = form.getValues("endsAt");
-                  const endMinute =
-                    Number(oldEnd.slice(11, 13)) * 60 +
-                    Number(oldEnd.slice(14, 16));
-                  const end = inputAtMinute(last, endMinute);
-                  form.setValue(
-                    "endsAt",
-                    end > next
-                      ? end
-                      : inputAtMinute(
-                          last,
-                          Number(next.slice(11, 13)) * 60 +
-                            Number(next.slice(14, 16)) +
-                            60,
-                        ),
-                  );
-                  try {
-                    duration.current = elapsedMilliseconds(
-                      next,
-                      form.getValues("endsAt"),
-                      timezone,
-                      savedTimes,
-                    );
-                  } catch {
-                    /* Validate clock-change choices on save. */
-                  }
-                }
-              }
-              void allDayRegistration.onChange(event);
-            }}
-          />
-          All day
-        </label>
-      )}
-      {savedPlan && allDay !== !!allDayItem && (
-        <small>
-          {allDay
-            ? "Saving makes this an all-day plan and removes any linked workout or activity associations. Recorded results and time are kept. Undo restores the links; changing this plan back to timed does not."
-            : "Save changes this plan to one continuous timed plan, including any nights between its start and end."}
-        </small>
-      )}
-      {allDay ? (
-        <div key="all-day" className="calendar-all-day-fields">
-          {eventLayout ? (
-            <CalendarDateField
-              name="allDayDate"
-              label="Date"
-              timezone={timezone}
-              onChange={(value) => {
-                if (!spansMultipleDays || allDayEndDate < value)
-                  form.setValue("allDayEndDate", value);
-              }}
-            />
-          ) : (
-            <Field
-              name="allDayDate"
-              label="Date"
-              type="date"
-              required
-              onChange={(value) => {
-                if (!spansMultipleDays || allDayEndDate < value)
-                  form.setValue("allDayEndDate", value);
-              }}
-            />
-          )}
+      <CalendarEditorSection title="Details" enabled={false}>
+        <Field name="title" label="Title" />
+      </CalendarEditorSection>
+      <CalendarEditorSection title="Date & time" enabled={eventLayout}>
+        {kind === "block" && allowAllDay && (
           <label className="calendar-all-day-toggle">
             <input
               type="checkbox"
-              {...spanRegistration}
+              {...allDayRegistration}
               onChange={(event) => {
-                void spanRegistration.onChange(event);
-                if (!event.target.checked)
-                  form.setValue("allDayEndDate", form.getValues("allDayDate"));
+                if (event.target.checked) {
+                  try {
+                    const dates = coveredPlanDates(
+                      calendarInstant(
+                        form.getValues("startsAt"),
+                        timezone,
+                        savedTimes?.startsAt,
+                      ),
+                      calendarInstant(
+                        form.getValues("endsAt"),
+                        timezone,
+                        savedTimes?.endsAt,
+                      ),
+                      timezone,
+                    );
+                    timedRange.current = {
+                      start: form.getValues("startsAt"),
+                      end: form.getValues("endsAt"),
+                      ...dates,
+                    };
+                    form.setValue("allDayDate", dates.date);
+                    form.setValue("allDayEndDate", dates.endDate);
+                    form.setValue(
+                      "spansMultipleDays",
+                      dates.date !== dates.endDate,
+                    );
+                  } catch {
+                    /* Invalid time fields remain editable when switching back. */
+                  }
+                } else {
+                  const selectedDate = form.getValues("allDayDate");
+                  const previous = form.getValues("startsAt");
+                  if (dateSchema.safeParse(selectedDate).success) {
+                    const next = selectedDate + previous.slice(10);
+                    form.setValue("startsAt", next);
+                    const last = form.getValues("spansMultipleDays")
+                      ? form.getValues("allDayEndDate")
+                      : selectedDate;
+                    if (
+                      selectedDate === timedRange.current.date &&
+                      last === timedRange.current.endDate
+                    ) {
+                      form.setValue("startsAt", timedRange.current.start);
+                      form.setValue("endsAt", timedRange.current.end);
+                      void allDayRegistration.onChange(event);
+                      return;
+                    }
+                    const oldEnd = form.getValues("endsAt");
+                    const endMinute =
+                      Number(oldEnd.slice(11, 13)) * 60 +
+                      Number(oldEnd.slice(14, 16));
+                    const end = inputAtMinute(last, endMinute);
+                    form.setValue(
+                      "endsAt",
+                      end > next
+                        ? end
+                        : inputAtMinute(
+                            last,
+                            Number(next.slice(11, 13)) * 60 +
+                              Number(next.slice(14, 16)) +
+                              60,
+                          ),
+                    );
+                    try {
+                      duration.current = elapsedMilliseconds(
+                        next,
+                        form.getValues("endsAt"),
+                        timezone,
+                        savedTimes,
+                      );
+                    } catch {
+                      /* Validate clock-change choices on save. */
+                    }
+                  }
+                }
+                void allDayRegistration.onChange(event);
               }}
             />
-            Spans multiple days
+            All day
           </label>
-          {spansMultipleDays &&
-            (eventLayout ? (
+        )}
+        {savedPlan && allDay !== !!allDayItem && (
+          <small>
+            {allDay
+              ? "Saving makes this an all-day plan and removes any linked workout or activity associations. Recorded results and time are kept. Undo restores the links; changing this plan back to timed does not."
+              : "Save changes this plan to one continuous timed plan, including any nights between its start and end."}
+          </small>
+        )}
+        {allDay ? (
+          <div key="all-day" className="calendar-all-day-fields">
+            {eventLayout ? (
               <CalendarDateField
-                name="allDayEndDate"
-                label="Last day"
+                name="allDayDate"
+                label="Date"
                 timezone={timezone}
-                fallbackDate={allDayDate}
+                onChange={(value) => {
+                  if (!spansMultipleDays || allDayEndDate < value)
+                    form.setValue("allDayEndDate", value);
+                }}
               />
             ) : (
               <Field
-                name="allDayEndDate"
-                label="Last day"
+                name="allDayDate"
+                label="Date"
                 type="date"
                 required
+                onChange={(value) => {
+                  if (!spansMultipleDays || allDayEndDate < value)
+                    form.setValue("allDayEndDate", value);
+                }}
               />
-            ))}
-          <small>All-day plans do not allocate hours.</small>
-        </div>
-      ) : eventLayout ? (
-        <div key="timed" className="calendar-event-timing">
-          <CalendarDateField
-            name="startsAt"
-            label="Start"
-            timezone={timezone}
-            timed
-            onChange={(value) => setEnd(value, duration.current)}
-          />
-          <CalendarDateField
-            name="endsAt"
-            label="End"
-            timezone={timezone}
-            timed
-            onChange={(value) => {
-              try {
-                const next = elapsedMilliseconds(
-                  form.getValues("startsAt"),
-                  value,
-                  timezone,
-                  savedTimes,
-                );
-                if (next > 0) duration.current = next;
-              } catch {
-                /* Keep the last valid duration until both values are valid. */
-              }
-            }}
-          />
-        </div>
-      ) : (
-        <div key="timed" className="form-grid">
-          <Field
-            name="startsAt"
-            label="Start"
-            type="datetime-local"
-            onChange={(value) => setEnd(value, duration.current)}
-          />
-          <Field
-            name="endsAt"
-            label="End"
-            type="datetime-local"
-            onChange={(value) => {
-              try {
-                const next = elapsedMilliseconds(
-                  form.getValues("startsAt"),
-                  value,
-                  timezone,
-                  savedTimes,
-                );
-                if (next > 0) duration.current = next;
-              } catch {
-                /* Preserve the last valid duration until both inputs are valid. */
-              }
-            }}
-          />
-        </div>
-      )}
-      {!allDay && !compact && (
-        <div className="duration-choices" role="group" aria-label="Duration">
-          <span>Duration</span>
-          {[15, 30, 60, 120].map((minutes) => (
-            <button
-              key={minutes}
-              type="button"
-              className="button"
-              aria-pressed={selectedDuration === minutes}
-              onClick={() => {
-                duration.current = minutes * 60000;
-                setEnd(form.getValues("startsAt"), duration.current);
-              }}
-            >
-              {minutes < 60 ? `${minutes} min` : `${minutes / 60} hr`}
-            </button>
-          ))}
-        </div>
-      )}
-      {!allDay && !compact && (
-        <small>
-          Moving Start keeps the duration; change End or choose a duration to
-          resize. {kind === "entry" ? "Enter the time you actually spent." : ""}
-        </small>
-      )}
-      {kind === "block" && allowRepeat && (
-        <div className="calendar-repeat-fields">
-          {eventLayout ? (
-            <CalendarChoiceField
-              name="repeat"
-              label="Repeat"
-              options={[
-                { value: "never", label: "Doesn’t repeat" },
-                { value: "daily", label: "Daily" },
-                { value: "weekly", label: "Weekly" },
-                { value: "custom", label: "Custom" },
-              ]}
+            )}
+            <label className="calendar-all-day-toggle">
+              <input
+                type="checkbox"
+                {...spanRegistration}
+                onChange={(event) => {
+                  void spanRegistration.onChange(event);
+                  if (!event.target.checked)
+                    form.setValue(
+                      "allDayEndDate",
+                      form.getValues("allDayDate"),
+                    );
+                }}
+              />
+              Spans multiple days
+            </label>
+            {spansMultipleDays &&
+              (eventLayout ? (
+                <CalendarDateField
+                  name="allDayEndDate"
+                  label="Last day"
+                  timezone={timezone}
+                  fallbackDate={allDayDate}
+                />
+              ) : (
+                <Field
+                  name="allDayEndDate"
+                  label="Last day"
+                  type="date"
+                  required
+                />
+              ))}
+            <small>All-day plans do not allocate hours.</small>
+          </div>
+        ) : eventLayout ? (
+          <div key="timed" className="calendar-event-timing">
+            <CalendarDateField
+              name="startsAt"
+              label="Start"
+              timezone={timezone}
+              timed
+              onChange={(value) => setEnd(value, duration.current)}
+            />
+            <CalendarDateField
+              name="endsAt"
+              label="End"
+              timezone={timezone}
+              timed
               onChange={(value) => {
-                const startDate = allDay
-                  ? form.getValues("allDayDate")
-                  : form.getValues("startsAt").slice(0, 10);
-                if (
-                  (value === "weekly" || value === "custom") &&
-                  dateSchema.safeParse(startDate).success
-                )
-                  form.setValue("repeatWeekdays", [weekday(startDate)]);
+                try {
+                  const next = elapsedMilliseconds(
+                    form.getValues("startsAt"),
+                    value,
+                    timezone,
+                    savedTimes,
+                  );
+                  if (next > 0) duration.current = next;
+                } catch {
+                  /* Keep the last valid duration until both values are valid. */
+                }
               }}
             />
-          ) : (
-            <>
-              {" "}
-              <Field
+          </div>
+        ) : (
+          <div key="timed" className="form-grid">
+            <Field
+              name="startsAt"
+              label="Start"
+              type="datetime-local"
+              onChange={(value) => setEnd(value, duration.current)}
+            />
+            <Field
+              name="endsAt"
+              label="End"
+              type="datetime-local"
+              onChange={(value) => {
+                try {
+                  const next = elapsedMilliseconds(
+                    form.getValues("startsAt"),
+                    value,
+                    timezone,
+                    savedTimes,
+                  );
+                  if (next > 0) duration.current = next;
+                } catch {
+                  /* Preserve the last valid duration until both inputs are valid. */
+                }
+              }}
+            />
+          </div>
+        )}
+        {!allDay && !compact && (
+          <div className="duration-choices" role="group" aria-label="Duration">
+            <span>Duration</span>
+            {[15, 30, 60, 120].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                className="button"
+                aria-pressed={selectedDuration === minutes}
+                onClick={() => {
+                  duration.current = minutes * 60000;
+                  setEnd(form.getValues("startsAt"), duration.current);
+                }}
+              >
+                {minutes < 60 ? `${minutes} min` : `${minutes / 60} hr`}
+              </button>
+            ))}
+          </div>
+        )}
+        {!allDay && !compact && (
+          <small>
+            Moving Start keeps the duration; change End or choose a duration to
+            resize.{" "}
+            {kind === "entry" ? "Enter the time you actually spent." : ""}
+          </small>
+        )}
+      </CalendarEditorSection>
+      {kind === "block" && (allowRepeat || series) && (
+        <CalendarEditorSection title="Repeat" enabled={false}>
+          <div className="calendar-repeat-fields">
+            {eventLayout ? (
+              <ChoiceSelectField
                 name="repeat"
                 label="Repeat"
+                options={[
+                  ...(series
+                    ? []
+                    : [{ value: "never", label: "Doesn’t repeat" }]),
+                  { value: "daily", label: "Daily" },
+                  { value: "weekly", label: "Weekly" },
+                  { value: "custom", label: "Custom" },
+                ]}
                 onChange={(value) => {
-                  const startDate = form.getValues("startsAt").slice(0, 10);
+                  const startDate = allDay
+                    ? form.getValues("allDayDate")
+                    : form.getValues("startsAt").slice(0, 10);
                   if (
                     (value === "weekly" || value === "custom") &&
                     dateSchema.safeParse(startDate).success
                   )
                     form.setValue("repeatWeekdays", [weekday(startDate)]);
                 }}
-              >
-                <option value="never">Never</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="custom">Custom</option>
-              </Field>
-            </>
-          )}
-          {repeat !== "never" && (
-            <>
-              {repeat === "custom" && (
-                <div className="form-grid">
-                  {eventLayout ? (
-                    <CalendarChoiceField
-                      name="repeatFrequency"
-                      label="Repeat by"
-                      options={[
-                        { value: "daily", label: "Days" },
-                        { value: "weekly", label: "Weeks" },
-                      ]}
-                    />
-                  ) : (
-                    <Field name="repeatFrequency" label="Repeat by">
-                      <option value="daily">Days</option>
-                      <option value="weekly">Weeks</option>
-                    </Field>
-                  )}
-                  <Field
-                    name="repeatInterval"
-                    label="Every"
-                    type="number"
-                    min={1}
-                    max={52}
-                  />
-                </div>
-              )}
-              {weekly && (
-                <div className="calendar-repeat-weekdays">
-                  <span>Repeat on</span>
-                  <div
-                    className="weekday-choices"
-                    role="group"
-                    aria-label="Repeat on"
-                  >
-                    {Array.from(
-                      { length: 7 },
-                      (_, index) => (weekStartsOn + index) % 7,
-                    ).map((day) => (
-                      <button
-                        type="button"
-                        className="button"
-                        key={day}
-                        aria-pressed={repeatWeekdays.includes(day)}
-                        onClick={() =>
-                          form.setValue(
-                            "repeatWeekdays",
-                            repeatWeekdays.includes(day)
-                              ? repeatWeekdays.filter(
-                                  (selected) => selected !== day,
-                                )
-                              : [...repeatWeekdays, day],
-                            { shouldDirty: true, shouldValidate: true },
-                          )
-                        }
-                      >
-                        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]}
-                      </button>
-                    ))}
-                  </div>
-                  {form.formState.errors.repeatWeekdays && (
-                    <small className="error" role="alert">
-                      {form.formState.errors.repeatWeekdays.message}
-                    </small>
-                  )}
-                </div>
-              )}
-              {eventLayout ? (
-                <CalendarDateField
-                  name="repeatUntil"
-                  label="Repeat through"
-                  timezone={timezone}
-                  fallbackDate={allDay ? allDayDate : start.slice(0, 10)}
-                />
-              ) : (
+              />
+            ) : (
+              <>
+                {" "}
                 <Field
-                  name="repeatUntil"
-                  label="Repeat through"
-                  type="date"
-                  required
-                />
-              )}
-              {seriesPreview && (
-                <div className="calendar-repeat-preview">
-                  <strong>
-                    {seriesPreview.occurrences.length} plans will be added
-                  </strong>
-                  <p>
-                    {repeatSummary}
-                    {!allDay && `, ${start.slice(11, 16)}–${end.slice(11, 16)}`}
-                    , through{" "}
-                    {formatDate(repeatUntil, {
-                      month: "long",
-                      day: "numeric",
-                      year: "numeric",
-                    })}
-                    .
-                  </p>
-                  {seriesPreview.occurrences.length > 0 && (
-                    <p>
-                      First dates:{" "}
-                      {seriesPreview.occurrences
-                        .slice(0, 3)
-                        .map((occurrence) => formatDate(occurrence.date))
-                        .join(", ")}
-                      {seriesPreview.occurrences.length > 3 ? "…" : ""}
-                    </p>
-                  )}
-                  {seriesPreview.skippedDates.length > 0 && (
-                    <p>
-                      Missing clock times skipped:{" "}
-                      {seriesPreview.skippedDates.join(", ")}.
-                    </p>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+                  name="repeat"
+                  label="Repeat"
+                  onChange={(value) => {
+                    const startDate = form.getValues("startsAt").slice(0, 10);
+                    if (
+                      (value === "weekly" || value === "custom") &&
+                      dateSchema.safeParse(startDate).success
+                    )
+                      form.setValue("repeatWeekdays", [weekday(startDate)]);
+                  }}
+                >
+                  <option value="never">Never</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="custom">Custom</option>
+                </Field>
+              </>
+            )}
+            {repeat !== "never" && (
+              <>
+                {repeat === "custom" && (
+                  <div className="form-grid">
+                    {eventLayout ? (
+                      <CalendarChoiceField
+                        name="repeatFrequency"
+                        label="Repeat by"
+                        options={[
+                          { value: "daily", label: "Days" },
+                          { value: "weekly", label: "Weeks" },
+                        ]}
+                      />
+                    ) : (
+                      <Field name="repeatFrequency" label="Repeat by">
+                        <option value="daily">Days</option>
+                        <option value="weekly">Weeks</option>
+                      </Field>
+                    )}
+                    <Field
+                      name="repeatInterval"
+                      label="Every"
+                      type="number"
+                      min={1}
+                      max={52}
+                    />
+                  </div>
+                )}
+                {weekly && (
+                  <div className="calendar-repeat-weekdays">
+                    <span>Repeat on</span>
+                    <div
+                      className="weekday-choices"
+                      role="group"
+                      aria-label="Repeat on"
+                    >
+                      {Array.from(
+                        { length: 7 },
+                        (_, index) => (weekStartsOn + index) % 7,
+                      ).map((day) => (
+                        <button
+                          type="button"
+                          className="button"
+                          key={day}
+                          aria-pressed={repeatWeekdays.includes(day)}
+                          onClick={() =>
+                            form.setValue(
+                              "repeatWeekdays",
+                              repeatWeekdays.includes(day)
+                                ? repeatWeekdays.filter(
+                                    (selected) => selected !== day,
+                                  )
+                                : [...repeatWeekdays, day],
+                              { shouldDirty: true, shouldValidate: true },
+                            )
+                          }
+                        >
+                          {
+                            ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][
+                              day
+                            ]
+                          }
+                        </button>
+                      ))}
+                    </div>
+                    {form.formState.errors.repeatWeekdays && (
+                      <small className="error" role="alert">
+                        {form.formState.errors.repeatWeekdays.message}
+                      </small>
+                    )}
+                  </div>
+                )}
+                {eventLayout ? (
+                  <CalendarDateField
+                    name="repeatUntil"
+                    label="Repeat through"
+                    timezone={timezone}
+                    fallbackDate={allDay ? allDayDate : start.slice(0, 10)}
+                  />
+                ) : (
+                  <Field
+                    name="repeatUntil"
+                    label="Repeat through"
+                    type="date"
+                    required
+                  />
+                )}
+                {!series && seriesPreview && (
+                  <div className="calendar-repeat-preview">
+                    <strong>
+                      {seriesPreview.occurrences.length} plans will be added
+                    </strong>
+                    {seriesPreview.skippedDates.length > 0 && (
+                      <p>
+                        Missing clock times skipped:{" "}
+                        {seriesPreview.skippedDates.join(", ")}.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </CalendarEditorSection>
       )}
-      {kind === "block" &&
-        (eventLayout ? (
+      {eventLayout && kind === "block" && (
+        <CalendarEditorDisclosure
+          className="calendar-editor-notes"
+          title="Notes"
+          initiallyOpen={!!(source && "notes" in source && source.notes)}
+        >
+          <Field
+            name="notes"
+            label="Notes (optional)"
+            hideLabel
+            type="textarea"
+            optional
+          />
+        </CalendarEditorDisclosure>
+      )}
+      {series && scope !== "this" && (
+        <CalendarEditorDisclosure
+          className="calendar-editor-advanced"
+          title="Advanced"
+          initiallyOpen={!preserve}
+        >
+          <label className="calendar-all-day-toggle">
+            <input
+              type="checkbox"
+              checked={!preserve}
+              onChange={(event) => setPreserve(!event.target.checked)}
+            />
+            Replace individual edits
+          </label>
+        </CalendarEditorDisclosure>
+      )}
+      {kind === "block" && !eventLayout && (
+        <details
+          open={!compact && (!!item || !!duplicateOf || !!scheduledItem)}
+        >
+          <summary>More details</summary>
           <Field
             name="notes"
             label="Notes (optional)"
             type="textarea"
             optional
           />
-        ) : (
-          <details
-            open={!compact && (!!item || !!duplicateOf || !!scheduledItem)}
-          >
-            <summary>More details</summary>
-            <Field
-              name="notes"
-              label="Notes (optional)"
-              type="textarea"
-              optional
-            />
-          </details>
-        ))}
+        </details>
+      )}
       {linkedBlock && (
         <p className="muted text-small">
           Linked to planned block: {linkedBlock.title}

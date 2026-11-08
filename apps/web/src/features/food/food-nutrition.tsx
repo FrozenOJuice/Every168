@@ -49,7 +49,7 @@ export function FoodNutrition({ daily }: { daily: NutritionDaily }) {
                   {value === null ? "Unknown" : number(value)}
                   {total.unknownCount > 0 && value !== null ? "+" : ""}
                 </strong>{" "}
-                <span>{unit}</span>
+                {value !== null && <span>{unit}</span>}
               </p>
               <p className="food-target-caption">
                 {key === "fiberG"
@@ -69,6 +69,13 @@ export function FoodNutrition({ daily }: { daily: NutritionDaily }) {
                   max={target}
                   value={Math.min(target, value)}
                 />
+              )}
+              {target != null && value !== null && total.unknownCount === 0 && (
+                <p className="food-target-caption">
+                  {value > target
+                    ? `${number(value - target)} ${unit} over target`
+                    : `${number(target - value)} ${unit} remaining`}
+                </p>
               )}
               {total.unknownCount > 0 && (
                 <p className="food-nutrition-incomplete">
@@ -141,6 +148,22 @@ function GoalsForm({
       <Form
         form={form}
         disabled={pending}
+        footer={
+          <>
+            <button
+              type="button"
+              className="button"
+              disabled={busy || pending}
+              onClick={async () => {
+                if (await canNavigateAway()) onCancel();
+              }}
+            >
+              Cancel
+            </button>
+            <Submit>Save nutrition targets</Submit>
+          </>
+        }
+
         onSubmit={async (values, key) => {
           await foodApi.saveNutritionGoals(values, item.version, key);
           form.reset(values);
@@ -189,19 +212,6 @@ function GoalsForm({
             ))}
           </div>
         </section>
-        <div className="food-target-actions">
-          <Submit>Save nutrition targets</Submit>
-          <button
-            type="button"
-            className="button"
-            disabled={busy || pending}
-            onClick={async () => {
-              if (await canNavigateAway()) onCancel();
-            }}
-          >
-            Cancel
-          </button>
-        </div>
       </Form>
     </FormBusyContext.Provider>
   );

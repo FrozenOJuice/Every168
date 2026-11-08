@@ -44,7 +44,19 @@ test("a committed Calendar create recovers its original request after refresh", 
   await expect(
     editor.getByRole("button", { name: "Retry save", exact: true }),
   ).toBeVisible();
+  const beforeReload = await page.locator("#main").boundingBox();
   await page.reload();
+  await expect(
+    page.getByRole("alert", { name: "Calendar save recovery" }),
+  ).toBeVisible();
+  const afterReload = await page.locator("#main").boundingBox();
+  expect(afterReload!.y).toBe(beforeReload!.y);
+  expect(afterReload!.width).toBe(beforeReload!.width);
+  expect(
+    await page
+      .locator(".save-feedback-stack")
+      .evaluate((e) => getComputedStyle(e).position),
+  ).toBe("fixed");
   await page
     .getByRole("button", { name: "Retry same change", exact: true })
     .click();

@@ -1,3 +1,4 @@
+import { useCalendarTime } from "./use-calendar-time";
 import { features } from "@/lib/release";
 import { useConfirm } from "@/components/ui/confirmation-provider";
 import {
@@ -16,16 +17,17 @@ import { useCalendarInteractions } from "./calendar-interactions";
 import { useRouter } from "next/navigation";
 import { calendarHref } from "./calendar-layout";
 import { invalidateCalendar } from "./invalidate-calendar";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Block, CalendarItem, Week } from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { useState } from "react";
 import type { ContextMenuAction } from "@/components/ui/context-menu";
 import { CalendarEditorActions } from "./calendar-editor-actions";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { localDate } from "@168hours/domain-utils";
-import { CalendarRepeatSummary } from "./calendar-repeating";
+import { CalendarSeriesEditor } from "./calendar-series-editor";
+import { Loading, ErrorState } from "@/components/ui/feedback";
 import { TimeForm } from "./time-form";
 import { CalendarRecordedWorkout } from "./calendar-recorded-workout";
 
@@ -35,7 +37,6 @@ export function CalendarEditor({
   onClose,
   onChange,
   onSaved,
-  onSeries,
   onRepeat,
   composer = false,
   container,
@@ -49,18 +50,24 @@ export function CalendarEditor({
   onClose: () => void;
   onChange: (editor: TimeEditor) => void;
   onSaved: (result: CalendarSaveResult) => void;
-  onSeries: (id: string) => void;
   onRepeat: (block: Block | CalendarItem) => void;
 }) {
+  const { formatTime } = useCalendarTime();
   const confirm = useConfirm();
   const interaction = useCalendarInteractions(),
     router = useRouter();
   const cache = useQueryClient();
   const [formBusy, setFormBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const { kind, item } = editor;
   const timedPlan =
     kind === "block" && item && "seriesId" in item ? item : undefined;
   const plan = editor.allDayItem ?? timedPlan;
+  const rule = useQuery({
+    queryKey: ["calendar-series", plan?.seriesId],
+    queryFn: () => api.getCalendarSeries(plan!.seriesId!),
+    enabled: !!plan?.seriesId,
+  });
   const automatic =
     item && "sourceType" in item && item.sourceType !== "manual";
   const recordedWorkout = automatic && item.sourceType === "strength_workout";
@@ -153,6 +160,23 @@ export function CalendarEditor({
       },
     });
   }
+  if (plan?.seriesId)
+    actions.unshift({ label: "Stop repeating…", run: () => setStopping(true) });
+  if (stopping && plan?.seriesId)
+    return (
+      <CalendarSeriesEditor
+        id={plan.seriesId}
+        source={plan}
+        date={editor.date}
+        occurrenceDate={plan.occurrenceDate ?? undefined}
+        container={container}
+        initialStopping
+        onClose={onClose}
+        onSaved={() => {
+          onClose();
+        }}
+      />
+    );
   if (composer)
     return (
       <CalendarComposer
@@ -236,61 +260,65 @@ export function CalendarEditor({
               )}
             </fieldset>
           )}
-          <TimeForm
-            {...editor}
-            compact
-            eventLayout
-            onCancel={onClose}
-            allowAllDay={kind === "block"}
-            onSaved={onSaved}
-            disabled={remove.isPending}
-            leading={
-              plan?.seriesId ? (
-                <CalendarRepeatSummary
-                  id={plan.seriesId}
-                  disabled={busy}
-                  onEdit={() => onSeries(plan.seriesId!)}
-                />
-              ) : undefined
-            }
-            trailing={
-              <>
-                {linkedPlan && (
-                  <p className="notice">
-                    Linked plan: {linkedPlan.title}. Planned and recorded time
-                    are summarized separately.
-                  </p>
-                )}
-                {linked.length > 0 && (
-                  <div className="linked-records">
-                    <h3>Linked recorded time</h3>
-                    <ul>
-                      {linked.map((entry) => (
-                        <li key={entry.id}>
-                          <button
-                            type="button"
-                            className="button"
-                            disabled={busy}
-                            onClick={() =>
-                              onChange({
-                                kind: "entry",
-                                item: entry,
-                                date: editor.date,
-                              })
-                            }
-                          >
-                            {entry.title} ·{" "}
-                            {formatTime(entry.startsAt, week.timezone)} –{" "}
-                            {formatTime(entry.endsAt, week.timezone)}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </>
-            }
-          />
+          {plan?.seriesId && !rule.data ? (
+            rule.isError ? (
+              <ErrorState
+                error={rule.error}
+                retry={() => void rule.refetch()}
+              />
+            ) : (
+              <Loading />
+            )
+          ) : (
+            <TimeForm
+              {...editor}
+              compact
+              eventLayout
+              onCancel={onClose}
+              allowRepeat={kind === "block" && !plan?.seriesId}
+              allowAllDay={kind === "block"}
+              onSaved={onSaved}
+              disabled={remove.isPending}
+              series={rule.data}
+              trailing={
+                <>
+                  {linkedPlan && (
+                    <p className="notice">
+                      Linked plan: {linkedPlan.title}. Planned and recorded time
+                      are summarized separately.
+                    </p>
+                  )}
+                  {linked.length > 0 && (
+                    <div className="linked-records">
+                      <h3>Linked recorded time</h3>
+                      <ul>
+                        {linked.map((entry) => (
+                          <li key={entry.id}>
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={busy}
+                              onClick={() =>
+                                onChange({
+                                  kind: "entry",
+                                  item: entry,
+                                  date: editor.date,
+                                })
+                              }
+                            >
+                              {entry.title} ·{" "}
+                              {formatTime(entry.startsAt, week.timezone)} –{" "}
+                              {formatTime(entry.endsAt, week.timezone)}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              }
+            />
+          )}
         </>
       )}
       <CommandError command={remove} />

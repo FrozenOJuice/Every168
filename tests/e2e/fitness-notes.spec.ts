@@ -60,7 +60,7 @@ test("workout and exercise notes share a persistent toggle and preserve text whe
     0,
   );
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await card.locator(".fitness-notes-editor").scrollIntoViewIfNeeded();
+  await card.locator(".notes-editor").scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("consistent-notes.png"),
     fullPage: true,

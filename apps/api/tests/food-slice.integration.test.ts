@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import request, { type Response } from "supertest";
 import { dayRange } from "@168hours/domain-utils";
 import {
+  type Food,
   nutritionDailySchema,
   weightReviewSchema,
   waterDailySchema,
@@ -320,4 +321,83 @@ it("reviews water and weight by measurement date, excludes later days, and isola
   await request(app)
     .get("/api/v1/body/weight-review?date=" + date)
     .expect(401);
+});
+
+it("searches and paginates meals and their optional recipe filter before applying the page limit", async () => {
+  const a = await member(),
+    b = await member();
+  const source = (
+    await a
+      .write("post", "foods", { ...foodInput, name: "Collection ingredient" })
+      .expect(201)
+  ).body;
+  const expected: string[] = [];
+  let archivedId = "",
+    favouriteId = "";
+  for (let i = 0; i < 6; i++) {
+    const row = (
+      await a
+        .write("post", "food-preparations", {
+          name: `Collection ${i % 2 ? "meal" : "recipe"} ${i}`,
+          kind: "meal",
+          recipe: i % 2 ? null : { yieldServings: 1, instructions: null },
+          ingredients: [{ foodId: source.id, quantity: 1 }],
+          favourite: i === 1,
+        })
+        .expect(201)
+    ).body;
+    if (i === 0) {
+      archivedId = row.id;
+      await a
+        .write("post", `foods/${row.id}/archive`, {}, row.version)
+        .expect(200);
+    } else expected.push(row.id);
+    if (i === 1) favouriteId = row.id;
+    await a
+      .write("post", "foods", {
+        ...foodInput,
+        name: `Collection raw food ${i}`,
+      })
+      .expect(201);
+  }
+  const seen: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: { items: Food[]; nextCursor: string | null } = (
+      await a
+        .read(
+          "foods?collection=preparations&limit=2" +
+            (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""),
+        )
+        .expect(200)
+    ).body;
+    expect(page.items.every((f: { kind: string }) => f.kind === "meal")).toBe(
+      true,
+    );
+    seen.push(...page.items.map((f: { id: string }) => f.id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  expect(seen.sort()).toEqual(expected.sort());
+  expect(new Set(seen).size).toBe(5);
+  expect(
+    (
+      await a.read("foods?collection=preparations&favourite=true").expect(200)
+    ).body.items.map((f: { id: string }) => f.id),
+  ).toEqual([favouriteId]);
+  expect(
+    (
+      await a.read("foods?collection=preparations&archived=true").expect(200)
+    ).body.items.map((f: { id: string }) => f.id),
+  ).toEqual([archivedId]);
+  const recipes = (
+    await a.read("foods?kind=meal&hasRecipe=true&search=Collection").expect(200)
+  ).body.items;
+  expect(recipes).toHaveLength(2);
+  expect(
+    recipes.every((f: Food) => f.kind === "meal" && f.recipe !== null),
+  ).toBe(true);
+  expect(
+    (await b.read("foods?collection=preparations").expect(200)).body.items,
+  ).toEqual([]);
+  await a.read("foods?collection=unknown").expect(422);
 });

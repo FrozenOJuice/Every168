@@ -339,7 +339,7 @@ export function ExerciseDetails({
               onReady={initialHistory ? focusHistory : undefined}
             />
           ) : (
-            <ExerciseHistoryEmpty embedded nested={!standalone} />
+            <ExerciseHistoryEmpty />
           )}
         </section>
       )}
@@ -348,7 +348,7 @@ export function ExerciseDetails({
           {item.exercise ? (
             <ExerciseProgressPage id={item.exercise.id} embedded recordsOnly />
           ) : (
-            <ExerciseHistoryEmpty embedded />
+            <ExerciseHistoryEmpty />
           )}
         </div>
       )}

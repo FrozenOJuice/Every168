@@ -1,3 +1,4 @@
+import { selectCalendarScope } from "./helpers/calendar-form";
 import {
   expectCalendarField,
   fillCalendarField,
@@ -193,9 +194,7 @@ test("repeating plan mode changes support individual exceptions, following scope
     .getByRole("button", { name: /Daily plan, all day/ })
     .dblclick();
   await editor(page).getByLabel("All day", { exact: true }).uncheck();
-  await editor(page)
-    .getByLabel("Apply changes to", { exact: true })
-    .selectOption("following");
+  await selectCalendarScope(editor(page), "following");
   await editor(page).getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor(page)).toHaveCount(0);
   expect(await blocks(page)).toHaveLength(3);
@@ -216,9 +215,7 @@ test("repeating plan mode changes support individual exceptions, following scope
     .getByRole("button", { name: /Daily plan, all day/ })
     .dblclick();
   await editor(page).getByLabel("All day", { exact: true }).uncheck();
-  await editor(page)
-    .getByLabel("Apply changes to", { exact: true })
-    .selectOption("all");
+  await selectCalendarScope(editor(page), "all");
   await editor(page).getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor(page)).toHaveCount(0);
   expect(await blocks(page)).toHaveLength(3);

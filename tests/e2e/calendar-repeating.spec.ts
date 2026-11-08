@@ -1,3 +1,6 @@
+import { showCalendarAdvanced } from "./helpers/calendar-form";
+import { showCalendarNotes } from "./helpers/calendar-form";
+import { selectCalendarScope } from "./helpers/calendar-form";
 import {
   clickCalendarEditorAction,
   expectCalendarClock,
@@ -90,6 +93,7 @@ test("existing timed plans gain repetition and consistent edit, delete and stop 
     .press("ArrowDown");
   await time.getByRole("button", { name: "Set time", exact: true }).click();
   await editor.getByLabel("Duration (minutes)").fill("90");
+  await showCalendarNotes(editor);
   await editor.getByLabel("Notes (optional)").fill("Keep a relaxed pace.");
   await page.screenshot({ path: info.outputPath("repeating-rule.png") });
   await selectCalendarRepeat(editor, "daily");
@@ -117,10 +121,13 @@ test("existing timed plans gain repetition and consistent edit, delete and stop 
   await page.goto("/?date=2026-09-08&view=day");
   await ready(page);
   await block(page, "Focus").dblclick();
-  await expect(editor).toContainText("Every day until September 10, 2026");
-  await editor
-    .getByLabel("Apply changes to", { exact: true })
-    .selectOption("following");
+  await expect(
+    editor.getByRole("button", { name: "Repeat", exact: true }),
+  ).toHaveText("Daily");
+  await expect(
+    editor.getByRole("button", { name: "Edit repeating rule", exact: true }),
+  ).toHaveCount(0);
+  await selectCalendarScope(editor, "following");
   await editor.getByLabel("Title", { exact: true }).fill("Future focus");
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
@@ -145,9 +152,7 @@ test("existing timed plans gain repetition and consistent edit, delete and stop 
   await page.goto("/?date=2026-09-08&view=day");
   await ready(page);
   await block(page, "Future focus").dblclick();
-  await editor
-    .getByRole("button", { name: "Edit repeating rule", exact: true })
-    .click();
+  await selectCalendarScope(editor, "all");
   await clickCalendarEditorAction(editor, "Stop repeating…");
   await fillCalendarField(editor, "Last repeating date", "2026-09-08");
   await editor
@@ -193,17 +198,11 @@ test("all-day repetition preserves individual edits and supports series editing,
       exact: true,
     })
     .dblclick();
-  await editor
-    .getByRole("button", { name: "Edit repeating rule", exact: true })
-    .click();
-  await expect(
-    editor.getByLabel("Days per occurrence", { exact: true }),
-  ).toHaveValue("1");
+  await selectCalendarScope(editor, "all");
+  await expect(editor.getByLabel("All day", { exact: true })).toBeChecked();
   await expect(editor.getByLabel("Start time", { exact: true })).toHaveCount(0);
   await editor.getByLabel("Title", { exact: true }).fill("Revised holiday");
-  await editor
-    .getByRole("button", { name: "Save entire series", exact: true })
-    .click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
   expect(
     (await items(page)).filter((p) => p.title === "Revised holiday"),
@@ -217,17 +216,15 @@ test("all-day repetition preserves individual edits and supports series editing,
       exact: true,
     })
     .dblclick();
-  await editor
-    .getByRole("button", { name: "Edit repeating rule", exact: true })
-    .click();
+  await selectCalendarScope(editor, "all");
+  await showCalendarAdvanced(editor);
   await editor.getByLabel("Replace individual edits", { exact: true }).check();
+  await editor.getByLabel("Title", { exact: true }).fill("Revised holiday");
   const accessibility = await new AxeBuilder({ page })
     .include('[role="dialog"]')
     .analyze();
   expect(accessibility.violations).toEqual([]);
-  await editor
-    .getByRole("button", { name: "Save entire series", exact: true })
-    .click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
   expect(
     (await items(page)).every(

@@ -1,4 +1,7 @@
 "use client";
+import { ArrowUp, X, Plus } from "lucide-react";
+import { ChoiceSelect } from "@/components/ui/choice-select";
+import { useConfirm } from "@/components/ui/confirmation-provider";
 import { useRef, useState } from "react";
 import {
   projectInput,
@@ -11,10 +14,13 @@ import { FieldError, useTaskForm } from "./tasks-shared";
 export function ProjectEditor({
   project,
   onSaved,
+  onCancel,
 }: {
   project?: Omit<Project, "taskCount" | "completedCount">;
+  onCancel: () => void;
   onSaved: () => void;
 }) {
+  const confirm = useConfirm();
   const [v, setV] = useState<ProjectInput>({
     name: project?.name ?? "",
     description: project?.description ?? null,
@@ -32,9 +38,11 @@ export function ProjectEditor({
         : api.createTaskProject(value, key),
     onSuccess: onSaved,
   });
-  useTaskForm(JSON.stringify(v) !== baseline, save.isPending);
+  const dirty = JSON.stringify(v) !== baseline;
+  useTaskForm(dirty, save.isPending);
   return (
     <form
+      autoComplete="off"
       ref={form}
       className="stack task-form"
       onSubmit={(e) => {
@@ -92,22 +100,20 @@ export function ProjectEditor({
           </label>
           <label>
             Project status
-            <select
+            <ChoiceSelect
+              label="Project status"
               value={v.status}
-              onChange={(e) =>
-                setV({ ...v, status: e.target.value as ProjectInput["status"] })
-              }
-            >
-              <option value="active">Active</option>
-              <option value="completed">Completed</option>
-              <option value="archived">Archived</option>
-            </select>
+              disabled={save.isPending}
+              options={(["active", "completed", "archived"] as const).map(
+                (value) => ({
+                  value,
+                  label: value[0]!.toUpperCase() + value.slice(1),
+                }),
+              )}
+              onChange={(status) => setV({ ...v, status })}
+            />
           </label>
         </div>
-        <p className="muted text-small">
-          Project status is your decision. Completing a project keeps its tasks
-          and their individual statuses.
-        </p>
         <section className="stack">
           <div className="row between">
             <h3>Sections</h3>
@@ -125,6 +131,7 @@ export function ProjectEditor({
                 })
               }
             >
+              <Plus size={18} aria-hidden="true" />
               Add section
             </button>
           </div>
@@ -161,7 +168,7 @@ export function ProjectEditor({
                   setV({ ...v, sections });
                 }}
               >
-                ↑
+                <ArrowUp size={18} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -174,18 +181,30 @@ export function ProjectEditor({
                   })
                 }
               >
-                ×
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
           ))}
         </section>
-        <button type="submit" className="button primary">
-          {save.isPending
-            ? "Saving…"
-            : project
-              ? "Save project"
-              : "Create project"}
-        </button>
+        <div className="editor-actions">
+          <button
+            type="button"
+            className="button"
+            onClick={async () => {
+              if (!dirty || (await confirm("Discard unsaved changes?")))
+                onCancel();
+            }}
+          >
+            Cancel
+          </button>
+          <button type="submit" className="button primary">
+            {save.isPending
+              ? "Saving…"
+              : project
+                ? "Save project"
+                : "Create project"}
+          </button>
+        </div>
       </fieldset>
       <CommandError command={save} />
     </form>

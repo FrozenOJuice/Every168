@@ -4,7 +4,12 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Loading, ErrorState, PageHeading } from "@/components/ui/feedback";
+import {
+  Empty,
+  Loading,
+  ErrorState,
+  PageHeading,
+} from "@/components/ui/feedback";
 import { FitnessSelect } from "./fitness-select";
 import { trainingDayNames } from "./program-editor";
 import type { TrainingProgram } from "@168hours/contracts";
@@ -108,13 +113,17 @@ function ProgramList({
           ))}
       </div>
       {!q.data.pages[0]?.items.length && (
-        <p className={compact ? "fitness-overview-empty" : "muted"}>
-          No {status === "all" ? "" : status + " "}programs yet.{" "}
-          {compact && "Organize workouts into a repeating training plan."}
-          {!compact && status !== "paused" && (
-            <Link href="/fitness/programs/new">Create a program</Link>
-          )}
-        </p>
+        <Empty
+          action={
+            !compact && status !== "paused" ? (
+              <Link className="button primary" href="/fitness/programs/new">
+                Create a program
+              </Link>
+            ) : undefined
+          }
+        >
+          {status === "all" ? "No programs yet." : `No ${status} programs.`}
+        </Empty>
       )}
       {q.hasNextPage && (
         <button

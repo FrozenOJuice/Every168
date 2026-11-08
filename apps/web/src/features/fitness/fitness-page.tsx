@@ -3,12 +3,15 @@ import { ActiveWorkouts } from "./active-workouts";
 import { features } from "@/lib/release";
 import { ProgramsOverview } from "./programs-page";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
-import { Plus } from "lucide-react";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { useState, useSyncExternalStore } from "react";
+import { Plus, Star } from "lucide-react";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 
 import { WorkoutSearch, useWorkoutSearch } from "./workout-search";
 import { PlanCard } from "./workout-actions";
+import { useWorkoutFavourites } from "./workout-favourites";
+import { CommandError } from "@/lib/use-command";
+import { TooltipButton } from "@/components/ui/tooltip-button";
 export function FitnessPage() {
   return (
     <div className="fitness-training-overview">
@@ -53,6 +56,8 @@ function subscribeWorkoutLayout(onChange: () => void) {
   return () => media.removeEventListener("change", onChange);
 }
 function PlanList() {
+  const [favourites, setFavourites] = useState(false);
+  const favourite = useWorkoutFavourites();
   const compact = useSyncExternalStore(
     subscribeWorkoutLayout,
     () => window.matchMedia(compactWorkoutsQuery).matches,
@@ -62,26 +67,56 @@ function PlanList() {
     search,
     setSearch,
     query: q,
-  } = useWorkoutSearch(true, compact ? 4 : 6);
+  } = useWorkoutSearch(true, compact ? 4 : 6, false, favourites);
   return (
     <>
-      <WorkoutSearch value={search} onChange={setSearch} />
+      <div className="action-row fitness-workout-filters">
+        <WorkoutSearch
+          value={search}
+          onChange={setSearch}
+          disabled={favourite.command.isPending}
+        />
+        <TooltipButton
+          type="button"
+          className="button fitness-favourites-toggle"
+          aria-label="Favourites"
+          aria-pressed={favourites}
+          disabled={favourite.command.isPending}
+          tooltip={favourites ? "Show all workouts" : "Show favourites"}
+          onClick={() => setFavourites((value) => !value)}
+        >
+          <Star
+            size={18}
+            fill={favourites ? "currentColor" : "none"}
+            aria-hidden="true"
+          />
+          Favourites
+        </TooltipButton>
+      </div>
+      <CommandError command={favourite.command} />
       {q.isPending ? (
         <Loading />
       ) : q.isError && !q.data ? (
         <ErrorState error={q.error} retry={() => void q.refetch()} />
       ) : !q.data.pages[0]?.items.length ? (
-        <p className="fitness-overview-empty">
+        <Empty>
           {search.trim()
             ? "No workouts match your search."
-            : "No saved workouts yet."}
-        </p>
+            : favourites
+              ? "No favourite workouts yet."
+              : "No saved workouts yet."}
+        </Empty>
       ) : (
         <div className="fitness-cards">
           {q.data.pages
             .flatMap((p) => p.items)
             .map((plan) => (
-              <PlanCard key={plan.id} plan={plan} />
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                onFavourite={favourite.toggle}
+                favouritePending={favourite.command.isPending}
+              />
             ))}
         </div>
       )}

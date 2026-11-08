@@ -1,0 +1,71 @@
+:root {
+  --background: #f8f8f5;
+  --foreground: #1e2422;
+  --card: #ffffff;
+  --primary: #196b57;
+  --primary-foreground: #ffffff;
+  --muted: #eef0eb;
+  --muted-foreground: #66706c;
+  --border: #dfe3dc;
+  --input: #cfd5cd;
+  --focus-ring: #2a806a;
+  --destructive: #b42318;
+  --shadow-popover: 0 8px 28px
+    color-mix(in srgb, var(--foreground) 12%, transparent);
+
+  /* One spacing scale. Choose semantic aliases below for layout roles. */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --text-dense: 0.6875rem;
+  --text-caption: 0.75rem;
+  --text-label: 0.8125rem;
+  --text-body: 0.875rem;
+  --text-nav: 0.9375rem;
+  --text-section: 1rem;
+  --text-subheading: 1.125rem;
+  --text-heading: 1.25rem;
+  --text-title: 1.5rem;
+  --text-display: 2rem;
+  --text-hero: 2.5rem;
+  --text-timer: 3.5rem;
+  --radius-small: 4px;
+  --radius: 8px;
+  --radius-large: 12px;
+  --radius-pill: 999px;
+  /* Shell geometry: the fixed bottom bar is 54 + 6 + 6 + 1px. */
+  --shell-nav-edge: 6px;
+  --control-height: 44px;
+  --input-font-size: var(--text-body);
+  --control-padding-block: var(--space-2);
+  --control-padding-inline: var(--space-3);
+  --field-gap: var(--space-2);
+  --form-gap: var(--space-4);
+  --card-padding: var(--space-4);
+  --section-gap: var(--space-6);
+  --action-gap: var(--space-2);
+  --page-gutter: var(--space-4);
+  --collection-width: 900px;
+  --editor-width: 100%;
+  --surface-selected: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --surface-danger: color-mix(in srgb, var(--destructive) 12%, var(--card));
+}
+@media (max-width: 1000px) {
+  :root {
+    --page-gutter: var(--space-3);
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --input-font-size: var(--text-section);
+  }
+}

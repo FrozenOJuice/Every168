@@ -22,7 +22,7 @@ import {
   useZodForm,
   FormBusyContext,
 } from "@/components/ui/form";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { useMe } from "@/features/identity/me";
 import { CalendarDateField, CalendarChoiceField } from "./calendar-form-fields";
 import { CalendarEditorActions } from "./calendar-editor-actions";
@@ -313,9 +313,7 @@ function TemplateLibrary({
           ))}
         </ul>
         {!q.isPending && !q.error && !items.length && (
-          <p className="empty">
-            No saved templates. Save a calendar pattern to reuse it later.
-          </p>
+          <Empty>No saved templates yet.</Empty>
         )}
         {q.hasNextPage && (
           <button

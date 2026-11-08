@@ -1,7 +1,17 @@
 import { createClient } from "@168hours/api-client";
 import { z } from "zod";
 import {
+  groceryListInput,
+  groceryListSchema,
+  groceryGenerateInput,
+  mealPlanInput,
+  mealPlanCopyInput,
+  mealPlanScope,
+  mealPlanLogInput,
+  mealPlanUpdate,
+  mealPlanSchema,
   foodInput,
+  catalogueFavouriteSchema,
   nutritionGoalsInput,
   preparationInput,
   foodFavouriteInput,
@@ -21,7 +31,7 @@ const prefix = "168hours:food-write:v1:";
 export const foodWriteEvent = "168hours:food-write";
 const uuid = "[0-9a-f-]{36}";
 const pathPattern = new RegExp(
-  `^/api/v1/(?:nutrition-goals|foods(?:/${uuid}(?:/(?:archive|restore|favourite))?)?|food-preparations(?:/${uuid})?|food-entries(?:/quick|/${uuid}(?:/repeat)?)?|(?:water|weight)-entries(?:/${uuid})?)$`,
+  `^/api/v1/(?:grocery-lists(?:/from-plans|/${uuid})?|meal-plans(?:/${uuid}(?:/(?:log|copy))?)?|food-catalogue/${uuid}/favourite|nutrition-goals|foods(?:/${uuid}(?:/(?:archive|restore|favourite))?)?|food-preparations(?:/${uuid})?|food-entries(?:/quick|/${uuid}(?:/repeat)?)?|(?:water|weight)-entries(?:/${uuid})?)$`,
   "i",
 );
 export const foodWriteSchema = z.object({
@@ -54,13 +64,38 @@ export function parseFoodWrite(value: unknown): FoodWrite {
   const parts = p.path.slice("/api/v1/".length).split("/");
   const [resource, id, action] = parts;
   const body: unknown = p.body ? JSON.parse(p.body) : {};
-  const create = p.method === "POST" && (!id || id === "quick");
+  const create =
+    p.method === "POST" &&
+    (!id ||
+      id === "quick" ||
+      (resource === "grocery-lists" && id === "from-plans"));
   if (
     (create && p.version !== null) ||
     (!create && !p.version && action !== "repeat")
   )
     throw new Error("Invalid Food revision");
-  if (resource === "nutrition-goals") {
+  if (resource === "grocery-lists") {
+    if (create)
+      (id === "from-plans" ? groceryGenerateInput : groceryListInput).parse(
+        body,
+      );
+    else if (id && !action && p.method === "PUT") groceryListInput.parse(body);
+    else if (!id || action || p.method !== "DELETE" || p.body !== null)
+      throw new Error("Invalid grocery operation");
+  } else if (resource === "meal-plans") {
+    if (create) mealPlanInput.parse(body);
+    else if (id && !action && p.method === "PUT") mealPlanUpdate.parse(body);
+    else if (id && action === "copy" && p.method === "POST")
+      mealPlanCopyInput.parse(body);
+    else if (id && action === "log" && p.method === "POST")
+      mealPlanLogInput.parse(body);
+    else if (id && !action && p.method === "DELETE") mealPlanScope.parse(body);
+    else throw new Error("Invalid meal plan operation");
+  } else if (resource === "food-catalogue") {
+    if (!id || action !== "favourite" || p.method !== "POST")
+      throw new Error("Invalid catalogue preference");
+    foodFavouriteInput.parse(body);
+  } else if (resource === "nutrition-goals") {
     if (p.method !== "PUT" || id)
       throw new Error("Invalid nutrition goals operation");
     nutritionGoalsInput.parse(body);
@@ -204,11 +239,30 @@ export async function retryFoodWrite() {
         ? "Could not confirm this change. Retry when the connection returns."
         : "The server rejected this change. Reload the latest Food data before trying again.",
     );
-  if (p.method === "DELETE") return null;
+  if (p.method === "DELETE")
+    return p.path.includes("/grocery-lists/")
+      ? { view: "groceries" as const, groceryId: null }
+      : null;
   if (p.path.endsWith("/nutrition-goals")) return { view: "day" as const };
   const data: unknown = await response.json();
+  if (p.path.includes("/grocery-lists"))
+    return {
+      view: "groceries" as const,
+      groceryId: groceryListSchema.parse(data).id,
+    };
+  if (p.path.includes("/food-catalogue/")) {
+    catalogueFavouriteSchema.parse(data);
+    return { view: "foods" as const };
+  }
   if (/\/(foods|food-preparations)(\/|$)/.test(p.path))
-    return { view: foodSchema.parse(data).kind };
+    return {
+      view:
+        foodSchema.parse(data).kind === "meal"
+          ? ("meals" as const)
+          : ("foods" as const),
+    };
+  if (p.path.includes("/meal-plans") && !p.path.endsWith("/log"))
+    return { view: "day" as const, at: mealPlanSchema.parse(data).scheduledAt };
   const at = p.path.includes("/weight-entries")
     ? weightSchema.parse(data).measuredAt
     : p.path.includes("/water-entries")

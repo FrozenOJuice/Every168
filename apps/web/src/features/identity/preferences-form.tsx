@@ -42,6 +42,10 @@ export function PreferencesForm() {
         >
           Use this device’s timezone
         </button>
+        <Field name="timeFormat" label="Calendar time format">
+          <option value="12h">12-hour (2:30 PM)</option>
+          <option value="24h">24-hour (14:30)</option>
+        </Field>
         <Field name="weekStartsOn" label="Week starts on" type="number">
           <option value="1">Monday</option>
           <option value="0">Sunday</option>

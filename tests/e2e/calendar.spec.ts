@@ -1091,7 +1091,7 @@ test("day, week and month calendars keep planning focused", async ({
   await views.getByRole("link", { name: "Day", exact: true }).click();
   await expect(
     day.getByRole("button", { name: /Overnight reading/ }),
-  ).toContainText("Until 12:30 AM");
+  ).toContainText("Until 00:30");
   await page.getByRole("link", { name: "Previous day" }).click();
   await expect(page).toHaveURL(/date=2026-09-13.*view=day/);
   await expect(
@@ -1204,7 +1204,7 @@ test("day, week and month calendars keep planning focused", async ({
     });
     const title = preview.locator("strong");
     const time = preview.locator(".record-time");
-    await expect(time).toHaveText("1:00 PM");
+    await expect(time).toHaveText("13:00");
     await expect(title).toHaveCSS("white-space", "nowrap");
     await expect(title).toHaveCSS("text-overflow", "ellipsis");
     expect(
@@ -1297,10 +1297,10 @@ test("day, week and month calendars keep planning focused", async ({
   await grid.getByRole("link", { name: "View day", exact: true }).click();
   await expect(
     day.getByRole("button", { name: /Clock change reading/ }),
-  ).toContainText("1:45 AM MDT – 1:15 AM MST");
+  ).toContainText("01:45 MDT – 01:15 MST");
   await openCalendarPlan(page);
   await expect(day.locator("[data-calendar-draft]")).toContainText(
-    "2:00 PM MST - 3:00 PM MST",
+    "14:00 MST - 15:00 MST",
   );
   await page.keyboard.press("Escape");
   await expect(day.locator("[data-calendar-draft]")).toHaveCount(0);
@@ -1335,6 +1335,7 @@ test("day, week and month calendars keep planning focused", async ({
   await showCalendarNotes(page);
   await expect(page.getByLabel("Category", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Goal (optional)")).toHaveCount(0);
+  await showCalendarNotes(page);
   await page.getByLabel("Notes (optional)").fill("Bring the project draft.");
   await fillCalendarField(page, "Start", "2026-09-09T23:45");
   await expectCalendarField(page, "End", "2026-09-10T00:15");
@@ -1472,7 +1473,7 @@ test("day, week and month calendars keep planning focused", async ({
   await todayControl.click();
   await expect(page).toHaveURL(/date=2026-09-21.*view=week/);
   await expect(
-    grid.getByRole("img", { name: "Current time: 1:20 PM MDT" }),
+    grid.getByRole("img", { name: "Current time: 13:20 MDT" }),
   ).toBeInViewport();
   await auditAndCapture("calendar-current-time");
   const scroller = page.locator(".calendar-scroll");
@@ -1496,14 +1497,14 @@ test("day, week and month calendars keep planning focused", async ({
     .toBe(scrollTarget);
   await page.getByRole("link", { name: "Previous week" }).click();
   await expect(
-    grid.getByRole("img", { name: "Current time: 1:20 PM MDT" }),
+    grid.getByRole("img", { name: "Current time: 13:20 MDT" }),
   ).toBeVisible();
   await page.clock.setFixedTime(new Date("2026-09-21T19:35:00Z"));
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
   await expect(
-    grid.getByRole("img", { name: "Current time: 1:35 PM MDT" }),
+    grid.getByRole("img", { name: "Current time: 13:35 MDT" }),
   ).toBeVisible();
   await expect
     .poll(() => scroller.evaluate((element) => element.scrollTop))
@@ -1513,7 +1514,7 @@ test("day, week and month calendars keep planning focused", async ({
     .poll(() => scroller.evaluate((element) => element.scrollTop))
     .toBe(scrollTarget);
   await expect(
-    day.getByRole("img", { name: "Current time: 1:35 PM MDT" }),
+    day.getByRole("img", { name: "Current time: 13:35 MDT" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Next day" }).click();
   await expect(page).toHaveURL(/date=2026-09-22/);

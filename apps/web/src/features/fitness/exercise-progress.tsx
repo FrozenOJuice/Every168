@@ -8,7 +8,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ExerciseLoggingType, ExerciseReport } from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
-import { ErrorState, Loading, PageHeading } from "@/components/ui/feedback";
+import {
+  Empty,
+  ErrorState,
+  Loading,
+  PageHeading,
+} from "@/components/ui/feedback";
 import { number } from "@/lib/format";
 import { progressSessionSummary } from "./workout-review-summary";
 import { useRestoreExerciseWorkoutPosition } from "./exercise-workout-position";
@@ -133,7 +138,7 @@ export function ExerciseProgressPage({
         </p>
       )}
       {!sessions.length ? (
-        <ExerciseHistoryEmpty embedded={embedded} nested={nested} />
+        <ExerciseHistoryEmpty />
       ) : (
         <>
           {!recordsOnly && (
@@ -179,7 +184,7 @@ export function ExerciseProgressPage({
                   )}
                 </>
               ) : (
-                <p>No finished sessions for this exercise yet.</p>
+                <Empty>No finished sessions for this exercise yet.</Empty>
               )}
             </section>
           )}
@@ -191,7 +196,7 @@ export function ExerciseProgressPage({
               Personal records
             </SectionHeading>
             {!records.length ? (
-              <p>No records yet for the selected measurements.</p>
+              <Empty>No records yet for the selected measurements.</Empty>
             ) : (
               <ul className="fitness-progress-records">
                 {records.map((r) => (
@@ -282,20 +287,10 @@ export function ExerciseProgressPage({
   );
 }
 
-export function ExerciseHistoryEmpty({
-  embedded = false,
-  nested = false,
-}: {
-  embedded?: boolean;
-  nested?: boolean;
-}) {
-  const Heading = nested ? "h4" : embedded ? "h3" : "h2";
+export function ExerciseHistoryEmpty() {
   return (
-    <div className="fitness-history-empty">
-      <Heading>No workout history yet</Heading>
-      <p className="muted">
-        Finish a workout with this exercise to see your sets and records here.
-      </p>
-    </div>
+    <Empty description="Finish a workout with this exercise to see your sets and records here.">
+      No workout history yet.
+    </Empty>
   );
 }

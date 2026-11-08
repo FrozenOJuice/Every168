@@ -1,3 +1,5 @@
+import { showCalendarAdvanced } from "./helpers/calendar-form";
+import { selectCalendarScope } from "./helpers/calendar-form";
 import {
   clickCalendarEditorAction,
   fillCalendarField,
@@ -356,15 +358,12 @@ test("repeating plans redo creation, occurrence edits, series edits and whole-se
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await plan(page, "Individual exception").dblclick();
-  await editor
-    .getByRole("button", { name: "Edit repeating rule", exact: true })
-    .click();
+  await selectCalendarScope(editor, "all");
+  await showCalendarAdvanced(editor);
   await editor.getByLabel("Replace individual edits", { exact: true }).check();
   await editor.getByLabel("Title", { exact: true }).fill("Series revised");
   await fillCalendarField(editor, "Repeat through", "2026-09-08");
-  await editor
-    .getByRole("button", { name: "Save entire series", exact: true })
-    .click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await step(page, "Control+z");
   await expect(plan(page, "Individual exception")).toBeVisible();
@@ -386,10 +385,11 @@ test("repeating plans redo creation, occurrence edits, series edits and whole-se
   await expect(plan(page, "Series revised")).toBeVisible();
   await ready(page);
   await plan(page, "Series revised").dblclick();
+  await selectCalendarScope(editor, "all");
+  await clickCalendarEditorAction(editor, "Delete plan");
   await editor
-    .getByRole("button", { name: "Edit repeating rule", exact: true })
+    .getByRole("button", { name: "Entire series", exact: true })
     .click();
-  await clickCalendarEditorAction(editor, "Delete entire series");
   // The committed API result can precede editor teardown; shortcuts wait for the UI.
   await expect(editor).toHaveCount(0);
   await expect.poll(() => blocks(page)).toHaveLength(0);

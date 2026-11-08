@@ -1,3 +1,4 @@
+import { useCalendarTime } from "./use-calendar-time";
 import { CalendarSourceLink as Link } from "./calendar-source-link";
 import { ArrowRight, Dumbbell } from "lucide-react";
 import type { TimeEntry } from "@168hours/contracts";
@@ -6,7 +7,7 @@ import {
   workoutSeconds,
   durationSeconds,
 } from "@168hours/domain-utils";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { formatRestDuration } from "@/features/fitness/rest-duration";
 
 export function CalendarRecordedWorkout({
@@ -16,6 +17,7 @@ export function CalendarRecordedWorkout({
   entry: TimeEntry;
   timezone: string;
 }) {
+  const { formatTime } = useCalendarTime();
   const seconds = workoutSeconds({
     startedAt: entry.startsAt,
     endedAt: entry.endsAt,

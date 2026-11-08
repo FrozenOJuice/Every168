@@ -7,13 +7,15 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Plus } from "lucide-react";
+import { useScrollbarInset } from "@/lib/use-scrollbar-inset";
+import { Plus } from "lucide-react";
 import { NotesEditor } from "./notes-editor";
 import { StrengthExercises } from "./strength-exercises";
 import { useFitnessExercisePanel } from "./fitness-exercise-workspace";
 import { workoutCreationExperiment } from "./workout-creation-experiment";
+import { EditorHeading, EditorBack } from "@/components/ui/editor-heading";
 
-const compactEditorQuery = "(max-width: 1100px)";
+const compactEditorQuery = "(max-width: 1150px)";
 function subscribeEditorLayout(onChange: () => void) {
   const media = window.matchMedia(compactEditorQuery);
   media.addEventListener("change", onChange);
@@ -104,6 +106,8 @@ export function WorkoutEditor({
   exercises: Omit<ComponentProps<typeof StrengthExercises>, "building">;
 }) {
   const panel = useFitnessExercisePanel();
+  const scrollRef = useScrollbarInset<HTMLDivElement>();
+  const footerRef = useScrollbarInset<HTMLElement>();
   const compact = useSyncExternalStore(
     subscribeEditorLayout,
     () => window.matchMedia(compactEditorQuery).matches,
@@ -111,61 +115,64 @@ export function WorkoutEditor({
   );
   const navigationTarget = compact ? panel.editorNavigationTarget : null;
   const navigation = (
-    <div className="fitness-builder-heading-navigation">
-      <button
-        type="button"
-        className="fitness-back"
-        disabled={backDisabled ?? setup.disabled}
-        onClick={async () => {
-          await panel.showWorkout();
-          onBack();
-        }}
-      >
-        <ArrowLeft size={16} aria-hidden="true" />
-        {backLabel}
-      </button>
+    <EditorHeading
+      title={heading}
+      back={
+        <EditorBack
+          label={backLabel}
+          disabled={backDisabled ?? setup.disabled}
+          onClick={async () => {
+            await panel.showWorkout();
+            onBack();
+          }}
+        />
+      }
+    >
       {headerActions}
-    </div>
+    </EditorHeading>
   );
   return (
     <>
       {navigationTarget && createPortal(navigation, navigationTarget)}
-      <div className="fitness-builder-scroll">
-        <header className="fitness-builder-heading">
-          {!navigationTarget && navigation}
-        </header>
-        <h1 className="sr-only">{heading}</h1>
-        {notices}
-        <WorkoutEditorSetup {...setup} />
-        {context}
-        <div
-          className="fitness-builder-exercises"
-          role="region"
-          aria-label={
-            mode === "session" ? "Edit current workout" : "Workout exercises"
-          }
-          tabIndex={0}
-        >
-          <header className="fitness-session-plan-heading">
-            <h2>Exercises</h2>
-            {(compact || !workoutCreationExperiment) && (
-              <button
-                type="button"
-                className="button"
-                data-validation-error={!!setup.errors?.exercises}
-                data-add-exercise
-                disabled={setup.disabled || exercises.value.length >= 50}
-                onClick={() => panel.pick()}
-              >
-                <Plus size={16} aria-hidden="true" />
-                Add exercise
-              </button>
-            )}
-          </header>
-          <StrengthExercises {...exercises} building />
+      <div ref={scrollRef} className="fitness-builder-scroll">
+        <div className="editor-column">
+          {!navigationTarget && (
+            <div className="fitness-builder-title">{navigation}</div>
+          )}
+          {notices}
+          <WorkoutEditorSetup {...setup} />
+          {context}
+          <div
+            className="fitness-builder-exercises"
+            role="region"
+            aria-label={
+              mode === "session" ? "Edit current workout" : "Workout exercises"
+            }
+            tabIndex={0}
+          >
+            <header className="fitness-session-plan-heading">
+              <h2>Exercises</h2>
+              {(compact || !workoutCreationExperiment) && (
+                <button
+                  type="button"
+                  className="button"
+                  data-validation-error={!!setup.errors?.exercises}
+                  data-add-exercise
+                  disabled={setup.disabled || exercises.value.length >= 50}
+                  onClick={() => panel.pick()}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  Add exercise
+                </button>
+              )}
+            </header>
+            <StrengthExercises {...exercises} building />
+          </div>
         </div>
       </div>
-      <footer className="fitness-builder-footer">{footer}</footer>
+      <footer ref={footerRef} className="fitness-builder-footer creator-footer">
+        <div className="editor-column">{footer}</div>
+      </footer>
     </>
   );
 }

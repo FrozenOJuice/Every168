@@ -1,24 +1,31 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import type { TimeFormat } from "@/lib/format";
 import { createPortal } from "react-dom";
 
 export function SessionTimePicker({
   label = "Choose start time",
   value,
+  timeFormat = "12h",
   anchor,
   onSelect,
   onClose,
 }: {
   label?: string;
   value: string;
+  timeFormat?: TimeFormat;
   anchor: HTMLButtonElement;
   onSelect: (time: string) => void;
   onClose: () => void;
 }) {
   const parts = /^(\d{2}):(\d{2})$/.exec(value);
   const [hour, setHour] = useState(
-    parts ? String(Number(parts[1]) % 12 || 12) : "12",
+    timeFormat === "24h"
+      ? (parts?.[1] ?? "00")
+      : parts
+        ? String(Number(parts[1]) % 12 || 12)
+        : "12",
   );
   const [minute, setMinute] = useState(parts?.[2] ?? "00");
   const [period, setPeriod] = useState(
@@ -31,7 +38,7 @@ export function SessionTimePicker({
   }
   function select() {
     onSelect(
-      `${String((Number(hour) % 12) + (period === "PM" ? 12 : 0)).padStart(2, "0")}:${minute.padStart(2, "0")}`,
+      `${String(timeFormat === "24h" ? Number(hour) : (Number(hour) % 12) + (period === "PM" ? 12 : 0)).padStart(2, "0")}:${minute.padStart(2, "0")}`,
     );
     closeAndFocus();
   }
@@ -94,10 +101,14 @@ export function SessionTimePicker({
         }
       }}
     >
-      <div className="fitness-time-wheels">
+      <div
+        className={
+          "fitness-time-wheels" + (timeFormat === "24h" ? " is-24-hour" : "")
+        }
+      >
         <TimeWheel
           label="Hour"
-          options={hours}
+          options={timeFormat === "24h" ? hours24 : hours}
           value={hour}
           onChange={setHour}
         />
@@ -107,12 +118,14 @@ export function SessionTimePicker({
           value={minute}
           onChange={setMinute}
         />
-        <TimeWheel
-          label="AM/PM"
-          options={periods}
-          value={period}
-          onChange={setPeriod}
-        />
+        {timeFormat === "12h" && (
+          <TimeWheel
+            label="AM/PM"
+            options={periods}
+            value={period}
+            onChange={setPeriod}
+          />
+        )}
       </div>
       <button type="button" className="button primary" onClick={select}>
         Set time
@@ -125,6 +138,9 @@ export function SessionTimePicker({
   );
 }
 
+const hours24 = Array.from({ length: 24 }, (_, index) =>
+  String(index).padStart(2, "0"),
+);
 const hours = Array.from({ length: 12 }, (_, index) => String(index + 1));
 const minutes = Array.from({ length: 60 }, (_, index) =>
   String(index).padStart(2, "0"),

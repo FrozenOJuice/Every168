@@ -49,9 +49,7 @@ test("Food navigation and reload complete without React suspension or hydration 
       page
         .getByRole("navigation", { name: "Food navigation" })
         .getByRole("link", {
-          name: ["Foods", "Saved Meals", "Recipes"].includes(name)
-            ? "Library"
-            : "Today",
+          name: ["Saved Meals", "Recipes"].includes(name) ? "Meals" : "Today",
           exact: true,
         }),
     ).toHaveAttribute("aria-current", "page");
@@ -72,9 +70,9 @@ test("Food navigation and reload complete without React suspension or hydration 
       name: /^(Nutrition for .+|Today’s nutrition)$/,
     }),
   ).toBeVisible();
-  await page.goto("/food?view=recipe&date=2026-11-03");
+  await page.goto("/food?view=meals&date=2026-11-03");
   await expect(
-    page.getByRole("button", { name: "Create recipe", exact: true }),
+    page.getByRole("link", { name: "Create meal", exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

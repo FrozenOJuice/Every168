@@ -268,6 +268,7 @@ export const strengthPlans = pgTable(
     notes: text("notes"),
     kind: text("kind", { enum: ["workout", "scheduled"] }).notNull(),
     isDraft: boolean("is_draft").notNull().default(false),
+    favourite: boolean("favourite").notNull().default(false),
     exercises: jsonb("exercises").$type<StrengthPlan["exercises"]>().notNull(),
     timeBlockId: uuid("time_block_id").references(() => timeBlocks.id, {
       onDelete: "set null",
@@ -288,6 +289,10 @@ export const strengthPlans = pgTable(
     index("strength_plans_owner_created").on(t.userId, t.createdAt, t.id),
     unique("strength_plans_block").on(t.timeBlockId),
     unique("strength_plans_owner_id").on(t.userId, t.id),
+    check(
+      "strength_plans_favourite_kind",
+      sql`not ${t.favourite} or ${t.kind}='workout'`,
+    ),
     check(
       "strength_plans_fields",
       sql`${t.version}>0 and char_length(btrim(${t.title})) between 1 and 160 and char_length(${t.notes})<=4000 and ${t.kind} in ('workout','scheduled') and jsonb_typeof(${t.exercises})='array' and jsonb_array_length(${t.exercises}) between (case when ${t.isDraft} then 0 else 1 end) and 50 and (not ${t.isDraft} or ${t.kind}='workout') and (${t.kind}='scheduled' or (${t.timeBlockId} is null and ${t.sessionId} is null))`,

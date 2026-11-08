@@ -8,6 +8,7 @@
   input,
   textarea,
   select,
+  .choice-select-trigger,
   .fitness-select-trigger,
   .fitness-session-start-field > .button,
   .fitness-program-date,
@@ -21,6 +22,7 @@
   textarea,
   select
 ):focus,
+.choice-select-trigger:focus,
 .fitness-select-trigger:focus,
 .fitness-session-start-field > .button:focus,
 .fitness-program-date:focus,
@@ -37,11 +39,13 @@ input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
 
 /* Segmented fields draw above their children so units/icons cannot cover the ring. */
 :is(
+  .search-field,
   .fitness-search,
+  .fitness-workout-search,
   .calendar-source-search,
   .fitness-select-option-search,
   .fitness-number-control,
-  .fitness-notes-editor,
+  .notes-editor,
   .fitness-rest-disclosure,
   .password-field,
   .assistant-composer
@@ -52,26 +56,28 @@ input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   position: relative;
 }
 .password-field {
-  --field-focus-radius: 6px;
+  --field-focus-radius: var(--radius);
   --field-focus-border: 0px;
   border-radius: var(--field-focus-radius);
 }
 .assistant-composer {
-  --field-focus-radius: 12px;
+  --field-focus-radius: var(--radius-large);
 }
 .fitness-select-option-search {
-  --field-focus-radius: 6px;
+  --field-focus-radius: var(--radius);
   border: 1px solid var(--input);
   border-radius: var(--field-focus-radius);
 }
 :is(
+  .search-field,
   .fitness-search,
+  .fitness-workout-search,
   .calendar-source-search,
   .fitness-select-option-search,
   .fitness-number-control,
   .password-field
 ):focus-within,
-.fitness-notes-editor:has(textarea:focus),
+.notes-editor:has(textarea:focus),
 .fitness-rest-disclosure:has(input:focus),
 .assistant-composer:has(textarea:focus) {
   outline: none;
@@ -79,13 +85,15 @@ input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   z-index: 2;
 }
 :is(
+    .search-field,
     .fitness-search,
+    .fitness-workout-search,
     .calendar-source-search,
     .fitness-select-option-search,
     .fitness-number-control,
     .password-field
   ):focus-within::after,
-.fitness-notes-editor:has(textarea:focus)::after,
+.notes-editor:has(textarea:focus)::after,
 .fitness-rest-disclosure:has(input:focus)::after,
 .assistant-composer:has(textarea:focus)::after {
   content: "";
@@ -97,11 +105,13 @@ input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   z-index: 2;
 }
 :is(
+    .search-field,
     .fitness-search,
+    .fitness-workout-search,
     .calendar-source-search,
     .fitness-select-option-search,
     .fitness-number-control,
-    .fitness-notes-editor,
+    .notes-editor,
     .fitness-rest-disclosure,
     .password-field,
     .assistant-composer
@@ -121,6 +131,7 @@ input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
 
 @media (forced-colors: active) {
   :is(input, textarea, select):focus,
+  .choice-select-trigger:focus,
   .fitness-select-trigger:focus,
   .fitness-session-start-field > .button:focus,
   .fitness-program-date:focus,
@@ -131,13 +142,15 @@ input:is([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
     box-shadow: none;
   }
   :is(
+      .search-field,
       .fitness-search,
+      .fitness-workout-search,
       .calendar-source-search,
       .fitness-select-option-search,
       .fitness-number-control,
       .password-field
     ):focus-within::after,
-  .fitness-notes-editor:has(textarea:focus)::after,
+  .notes-editor:has(textarea:focus)::after,
   .fitness-rest-disclosure:has(input:focus)::after,
   .assistant-composer:has(textarea:focus)::after {
     border-color: Highlight;

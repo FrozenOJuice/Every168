@@ -1,6 +1,8 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useContext, useId } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { SaveNotice } from "@/components/ui/save-notice";
+import { FormRecoveryContext } from "@/components/ui/form";
 import { ApiError, uncertainWrite } from "@168hours/api-client";
 
 /** One UI intent keeps one request key until the server confirms its outcome. */
@@ -113,9 +115,16 @@ export function CommandError({
     retry: () => void;
   };
 }) {
-  if (!command.error) return null;
+  const [dismissedError, setDismissedError] = useState<Error | null>(null);
+  const reportRecovery = useContext(FormRecoveryContext);
+  const id = useId();
+  useLayoutEffect(() => {
+    reportRecovery?.(id, command.needsRetry);
+    return () => reportRecovery?.(id, false);
+  }, [reportRecovery, id, command.needsRetry]);
+  if (!command.error || command.error === dismissedError) return null;
   return (
-    <div role="alert">
+    <SaveNotice>
       <p className="error">{command.error.message}</p>
       {command.needsRetry && (
         <button
@@ -137,6 +146,15 @@ export function CommandError({
             Reload latest
           </button>
         )}
-    </div>
+      {!command.needsRetry && (
+        <button
+          type="button"
+          className="button"
+          onClick={() => setDismissedError(command.error)}
+        >
+          Dismiss
+        </button>
+      )}
+    </SaveNotice>
   );
 }

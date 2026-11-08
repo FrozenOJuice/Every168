@@ -1,9 +1,11 @@
 "use client";
+import { useScrollbarInset } from "@/lib/use-scrollbar-inset";
 import { useHydrated } from "@/lib/use-hydrated";
 import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -23,6 +25,10 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+// A domain journal can defer recovery UI to the form that owns the live attempt.
+export const FormRecoveryContext = createContext<
+  ((id: string, active: boolean) => void) | null
+>(null);
 export const FormDisabledContext = createContext(false);
 export const FormBusyContext = createContext<((busy: boolean) => void) | null>(
   null,
@@ -50,8 +56,10 @@ export function Form<T extends FieldValues>({
   disabled = false,
   footer,
   onInvalid,
+  autoComplete = "off",
 }: {
   form: UseFormReturn<T>;
+  autoComplete?: "on" | "off";
   retrySafe?: boolean;
   disabled?: boolean;
   onSubmit: (values: T, requestKey: string) => Promise<void>;
@@ -59,6 +67,7 @@ export function Form<T extends FieldValues>({
   footer?: React.ReactNode;
   onInvalid?: () => void;
 }) {
+  const scrollRef = useScrollbarInset<HTMLDivElement>();
   const [pending, setPending] = useState<{ values: T; key: string } | null>(
     null,
   );
@@ -67,6 +76,16 @@ export function Form<T extends FieldValues>({
   const [stale, setStale] = useState(false);
   const running = useRef(false);
   const reportBusy = useContext(FormBusyContext);
+  const reportRecovery = useContext(FormRecoveryContext);
+  const recoveryId = useId();
+  const retryRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    reportRecovery?.(recoveryId, saving || !!pending);
+    return () => reportRecovery?.(recoveryId, false);
+  }, [saving, pending, recoveryId, reportRecovery]);
+  useEffect(() => {
+    if (pending && !saving) retryRef.current?.focus({ preventScroll: true });
+  }, [pending, saving]);
   useEffect(() => {
     reportBusy?.(saving || !!pending);
     return () => reportBusy?.(false);
@@ -107,35 +126,25 @@ export function Form<T extends FieldValues>({
       setSaving(false);
     }
   }
-  const body = (
-    <>
-      <fieldset
-        className="form-stack"
-        disabled={!ready || disabled || !!pending || saving}
-      >
-        {children}
-      </fieldset>
-      {form.formState.errors.root && (
-        <p role="alert" className="error">
-          {form.formState.errors.root.message}
-        </p>
-      )}
-      {pending && (
-        <div role="status">
-          <p>
-            The save could not be confirmed. Retry this same change before
-            making another.
-          </p>
-          <button
-            className="button primary"
-            type="button"
-            onClick={() => void save(pending.values)}
-            disabled={saving}
-          >
-            Retry save
-          </button>
-        </div>
-      )}
+  const retryAction = pending ? (
+    <button
+      ref={retryRef}
+      className="button primary form-retry"
+      type="button"
+      onClick={() => void save(pending.values)}
+      disabled={saving}
+    >
+      {saving ? "Retrying…" : "Retry save"}
+    </button>
+  ) : null;
+  const feedback = (form.formState.errors.root || pending || stale) && (
+    <div className="form-feedback">
+      <p role="alert" className="error">
+        {pending
+          ? "We couldn't confirm this save. Your input is kept. Retry to check the same change."
+          : form.formState.errors.root?.message}
+      </p>
+      {!footer && retryAction}
       {stale && (
         <button
           className="button"
@@ -145,6 +154,17 @@ export function Form<T extends FieldValues>({
           Reload latest (discard edits)
         </button>
       )}
+    </div>
+  );
+  const body = (
+    <>
+      <fieldset
+        className="form-stack"
+        disabled={!ready || disabled || !!pending || saving}
+      >
+        {children}
+      </fieldset>
+      {feedback}
     </>
   );
   return (
@@ -153,17 +173,28 @@ export function Form<T extends FieldValues>({
         value={!ready || disabled || !!pending || saving}
       >
         <form
+          autoComplete={autoComplete}
           noValidate
           onSubmit={(event) => void form.handleSubmit(save, onInvalid)(event)}
           className="form-stack"
         >
-          {footer ? <div className="form-scroll-body">{body}</div> : body}
+          {footer ? (
+            <div
+              ref={scrollRef}
+              className="form-scroll-body"
+              tabIndex={pending ? 0 : undefined}
+            >
+              {body}
+            </div>
+          ) : (
+            body
+          )}
           {footer && (
             <fieldset
               className="form-footer"
-              disabled={!ready || disabled || !!pending || saving}
+              disabled={pending ? saving : !ready || disabled || saving}
             >
-              {footer}
+              {pending ? retryAction : footer}
             </fieldset>
           )}
         </form>
@@ -174,6 +205,7 @@ export function Form<T extends FieldValues>({
 export function Field({
   name,
   label,
+  hideLabel = false,
   type = "text",
   children,
   optional = false,
@@ -181,12 +213,13 @@ export function Field({
   min,
   max,
   help,
-  autoComplete,
+  autoComplete = "off",
   required = false,
   onChange,
 }: {
   name: string;
   label: string;
+  hideLabel?: boolean;
   type?: string;
   children?: React.ReactNode;
   optional?: boolean;
@@ -233,7 +266,9 @@ export function Field({
   };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </label>
       {children ? (
         <select
           {...props}
@@ -246,7 +281,7 @@ export function Field({
           {children}
         </select>
       ) : type === "textarea" ? (
-        <textarea {...props} rows={3} />
+        <textarea {...props} autoComplete={autoComplete} rows={3} />
       ) : type === "password" ? (
         <div className="password-field">
           <input

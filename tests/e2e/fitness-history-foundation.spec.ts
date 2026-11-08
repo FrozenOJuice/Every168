@@ -253,11 +253,34 @@ test("history preserves actual outcomes, targets and notes, with sourced records
     const link = history.locator(selector).first();
     const date = link.locator("time");
     await date.scrollIntoViewIfNeeded();
-    const position = await page.evaluate(() => ({
-      page: window.scrollY,
-      pane: document.querySelector(".fitness-primary-pane")?.scrollTop ?? 0,
-    }));
+    // A phone click can scroll again to clear sticky chrome after scrollIntoView.
+    // Compare the return with the position at the actual navigation click.
+    await link.evaluate((element) => {
+      element.addEventListener(
+        "click",
+        () => {
+          (
+            window as unknown as {
+              workoutClickPosition: { page: number; pane: number };
+            }
+          ).workoutClickPosition = {
+            page: window.scrollY,
+            pane:
+              document.querySelector(".fitness-primary-pane")?.scrollTop ?? 0,
+          };
+        },
+        { once: true, capture: true },
+      );
+    });
     await date.click();
+    const position = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            workoutClickPosition: { page: number; pane: number };
+          }
+        ).workoutClickPosition,
+    );
     const back = page.getByRole("link", {
       name: "Back to History bench",
       exact: true,
@@ -336,7 +359,7 @@ test("history preserves actual outcomes, targets and notes, with sourced records
   });
   await page.goto(`/fitness/exercises/${empty.id}`);
   await expect(
-    page.getByRole("heading", { name: "No workout history yet", exact: true }),
+    page.getByText("No workout history yet.", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Personal records", exact: true }),

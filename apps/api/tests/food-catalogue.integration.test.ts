@@ -1,3 +1,10 @@
+import { drizzle } from "drizzle-orm/node-postgres";
+import { foodEntryInput, preparationInput } from "@168hours/contracts";
+import { grantRuntimeAccess } from "../src/infrastructure/database/permissions.js";
+import { transactionRunner } from "../src/infrastructure/database/transactions.js";
+import { catalogueRepository } from "../src/modules/nutrition/catalogue.repository.js";
+import { nutritionRepository } from "../src/modules/nutrition/nutrition.repository.js";
+import { nutritionService } from "../src/modules/nutrition/nutrition.service.js";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import request from "supertest";
@@ -113,9 +120,9 @@ it("logs catalogue grams/real portions and recipes without creating owned copies
     await a
       .write("food-preparations", {
         name: "Catalogue recipe",
-        kind: "recipe",
+        kind: "meal",
         ingredients: [{ catalogueId: food.id, quantity: 200, portionId: "g" }],
-        yieldServings: 4,
+        recipe: { yieldServings: 4 },
       })
       .expect(201)
   ).body;
@@ -202,4 +209,77 @@ it("isolates optional targets, handles competing first saves and keeps unknown d
   const daily = (await a.get("nutrition/daily?date=2026-11-03")).body;
   expect(daily.totals.calories).toEqual({ value: null, unknownCount: 1 });
   expect(daily.totals.fatG).toEqual({ value: 0, unknownCount: 0 });
+});
+
+it("logs and saves catalogue meals with SELECT-only catalogue privileges", async () => {
+  await importCnf(deps.db, await readCnfDataset());
+  const owner = await signUp();
+  const other = await signUp();
+  const source = (
+    await deps.nutrition.searchCatalogue(owner.id, {
+      search: "cheese souffle",
+      limit: 20,
+      offset: 0,
+    })
+  ).items[0];
+  expect(source).toBeDefined();
+  const role = "catalogue_reader_" + randomUUID().replaceAll("-", "");
+  const client = await deps.pool.connect();
+  try {
+    await client.query(
+      `CREATE ROLE ${role} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS`,
+    );
+    const url = new URL(deps.config.DATABASE_URL);
+    url.username = role;
+    await grantRuntimeAccess(deps.pool, url.toString());
+    await client.query(`SET ROLE ${role}`);
+    const privileges = (
+      await client.query(
+        "select has_table_privilege(current_user, 'food_catalogue', 'SELECT') as read, has_table_privilege(current_user, 'food_catalogue', 'UPDATE') as write",
+      )
+    ).rows[0];
+    expect(privileges).toEqual({ read: true, write: false });
+    const db = drizzle(client);
+    const service = nutritionService(
+      nutritionRepository(db),
+      deps.identity,
+      transactionRunner(db),
+      catalogueRepository(db),
+    );
+    const meal = await service.savePreparation(
+      owner.id,
+      preparationInput.parse({
+        name: "Restricted catalogue meal",
+        kind: "meal",
+        ingredients: [
+          { catalogueId: source!.id, quantity: 50, portionId: "g" },
+        ],
+      }),
+    );
+    expect(meal.calories).toBe(source!.calories! / 2);
+    expect(meal.ingredients[0]?.catalogueId).toBe(source!.id);
+    const entry = await service.logFood(
+      owner.id,
+      foodEntryInput.parse({
+        catalogueId: source!.id,
+        quantity: 50,
+        portionId: "g",
+        foodVersion: source!.version,
+        consumedAt: "2026-11-07T12:00:00Z",
+      }),
+    );
+    expect(entry.caloriesSnapshot).toBe(source!.calories);
+    expect(entry.quantity).toBe(0.5);
+    await expect(service.getFood(other.id, meal.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      client.query("update food_catalogue set version=version where false"),
+    ).rejects.toMatchObject({ code: "42501" });
+  } finally {
+    await client.query("RESET ROLE");
+    await client.query(`DROP OWNED BY ${role}`);
+    await client.query(`DROP ROLE ${role}`);
+    client.release();
+  }
 });

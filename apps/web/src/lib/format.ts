@@ -1,3 +1,4 @@
+import type { Preferences } from "@168hours/contracts";
 import {
   instantToLocalInput,
   zonedDateTimeFormat,
@@ -15,9 +16,34 @@ export function hours(seconds: number) {
     "m"
   );
 }
-export function formatTime(value: string, timezone: string, showZone = false) {
+export type TimeFormat = Preferences["timeFormat"];
+/** Presentation only; local input values remain HH:mm and stored instants remain unchanged. */
+export function formatClockMinute(minute: number, timeFormat: TimeFormat) {
+  const hour = Math.floor(minute / 60);
+  const minutes = String(minute % 60).padStart(2, "0");
+  return timeFormat === "12h"
+    ? `${hour % 12 || 12}:${minutes} ${hour % 24 >= 12 ? "PM" : "AM"}`
+    : `${String(hour).padStart(2, "0")}:${minutes}`;
+}
+export function formatClockInput(value: string, timeFormat: TimeFormat) {
+  return formatClockMinute(
+    Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5)),
+    timeFormat,
+  );
+}
+export function formatTime(
+  value: string,
+  timezone: string,
+  showZone = false,
+  timeFormat?: TimeFormat,
+) {
   return zonedDateTimeFormat(timezone, {
-    hour: "numeric",
+    hour: timeFormat === "24h" ? "2-digit" : "numeric",
+    ...(timeFormat
+      ? {
+          hourCycle: timeFormat === "12h" ? ("h12" as const) : ("h23" as const),
+        }
+      : {}),
     minute: "2-digit",
     ...(showZone ? { timeZoneName: "short" as const } : {}),
   }).format(new Date(value));

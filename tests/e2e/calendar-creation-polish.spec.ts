@@ -1,3 +1,4 @@
+import { showCalendarNotes } from "./helpers/calendar-form";
 import {
   expectCalendarField,
   fillCalendarField,
@@ -59,6 +60,7 @@ test("timed creation has visible notes, custom timing, pinned actions and same-k
     0,
   );
   await dialog.getByLabel("Title", { exact: true }).fill("Planning session");
+  await showCalendarNotes(dialog);
   await dialog.getByLabel("Notes (optional)").fill("Bring the outline");
   await fillCalendarField(dialog, "Start", "2026-09-08T23:30");
   await expectCalendarField(dialog, "End", "2026-09-09T00:30");
@@ -132,6 +134,7 @@ test("all-day repeating creation scrolls fields with actions fixed and validates
   await expect(dialog.locator(".calendar-repeat-preview")).toContainText(
     "2 plans will be added",
   );
+  await showCalendarNotes(dialog);
   await dialog.getByLabel("Notes (optional)").fill("Two-day event");
   await dialog
     .locator("form > fieldset")

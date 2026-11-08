@@ -2,7 +2,7 @@
 
 The public-facing product name is Every168. Clone `FrozenOJuice/Every168` into `Every168`. Existing local checkout folders may keep their name; `@168hours/*` package filters, `hours_*` database roles/volumes and recovery keys remain technical identifiers, not alternate product names. No domain or sender address is implied by the rebrand. See [brand identity and compatibility](BRAND.md).
 
-Current development: Calendar, Fitness and Food v1 on develop. Start normally with pnpm dev. The original Calendar/Fitness showcase remains preserved on main and portfolio-v1. Public deployment is deferred. Use synthetic accounts and never point tests or capture tooling at personal or production data.
+Current development: Calendar, Fitness, Food v1 and Tasks on develop. Start normally with pnpm dev. The original Calendar/Fitness showcase remains preserved on main and portfolio-v1. Public deployment is deferred. Use synthetic accounts and never point tests or capture tooling at personal or production data.
 
 ## Portfolio and development branches
 
@@ -105,7 +105,7 @@ To regenerate the checked-in SVG/ICO/Apple icons after an intentional mark chang
 
 On Linux, install browser system dependencies with `pnpm exec playwright install --with-deps chromium`. Do not overlap integration, browser or capture runs against the same test database. The isolated API validates `_test` naming and separation from `DATABASE_URL`; the portfolio config additionally requires a loopback host. Existing local-only Compose passwords are disposable examples, not credentials for any public service.
 
-The original showcase is preserved on main and portfolio-v1. Normal develop startup includes Calendar, Fitness and Food. To inspect retained features, explicitly choose `preview` in both environment files and restart/rebuild both applications. This changes local feature visibility; it is not authorization to publish those features.
+The original showcase is preserved on main and portfolio-v1. Normal develop startup includes Calendar, Fitness, Food and Tasks. To inspect retained features, explicitly choose `preview` in both environment files and restart/rebuild both applications. This changes local feature visibility; it is not authorization to publish those features.
 
 ## Troubleshooting
 
@@ -122,4 +122,4 @@ For the built-web security smoke, follow [verification](verification.md). Its te
 
 After `pnpm db:migrate`, run `pnpm food:import:cnf` explicitly. It validates and imports the repository’s enriched CNF JSON into shared PostgreSQL tables; repeated runs leave unchanged food rows alone. No automatic development/production catalogue seed is installed. The command accepts only local dev/test databases and uses the configured migration identity, while runtime catalogue permissions are read-only.
 
-Restart the development servers with `pnpm dev` and open `/food`. No special release-scope setting is needed for Food; unrelated unfinished areas remain gated. Today contains nutrition/targets and consumption, Library contains Foods/Recipes/Saved Meals, and the shared Day rail/drawer owns selected dates. Run `pnpm test:e2e:food` for the isolated desktop/phone Food gate.
+Restart the development servers with `pnpm dev` and open `/food`. No special release-scope setting is needed for Food; unrelated unfinished areas remain gated. Today contains nutrition/targets and consumption, Meals contains saved meals with optional attached recipe instructions/yield, and custom foods are managed in logging or ingredient search, and the shared Day rail/drawer owns selected dates. Run `pnpm test:e2e:food` for the isolated desktop/phone Food gate.

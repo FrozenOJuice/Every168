@@ -1,4 +1,5 @@
 "use client";
+import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useId, useRef, useState } from "react";
 import { Search, SlidersHorizontal, Star, EyeOff, X } from "lucide-react";
 import {
@@ -61,12 +62,12 @@ export function ExerciseLibraryControls({
             onChange={(e) => onSearch(e.target.value)}
           />
         </label>
-        <button
+        <TooltipButton
           type="button"
           className="fitness-filter-trigger fitness-favourites-toggle"
           aria-label="Favourites"
           aria-pressed={favourites}
-          title={favourites ? "Show all exercises" : "Show favourites"}
+          tooltip={favourites ? "Show all exercises" : "Show favourites"}
           onClick={() => onFavourites(!favourites)}
         >
           <Star
@@ -75,20 +76,20 @@ export function ExerciseLibraryControls({
             aria-hidden="true"
           />
           <span className="fitness-favourites-label">Favourites</span>
-        </button>
+        </TooltipButton>
         {allowArchived && (
-          <button
+          <TooltipButton
             type="button"
             className="fitness-filter-trigger fitness-hidden-toggle"
             aria-label="Hidden"
             aria-pressed={archived}
             data-active={archived}
-            title="Show hidden built-ins and archived custom exercises"
+            tooltip="Show hidden built-ins and archived custom exercises"
             onClick={() => onArchived(!archived)}
           >
             <EyeOff size={18} aria-hidden="true" />
             <span>Hidden</span>
-          </button>
+          </TooltipButton>
         )}
         <button
           ref={trigger}

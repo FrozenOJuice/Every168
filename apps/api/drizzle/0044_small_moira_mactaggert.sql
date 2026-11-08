@@ -1,0 +1,2 @@
+ALTER TABLE "foods" ADD COLUMN "photo" text;--> statement-breakpoint
+ALTER TABLE "foods" ADD CONSTRAINT "food_photo_bounds" CHECK ("foods"."photo" is null or ("foods"."kind"='meal' and octet_length("foods"."photo")<=160000));

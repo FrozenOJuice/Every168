@@ -23,6 +23,7 @@ async function openPicker(page: Page) {
   const menu = page.getByRole("menu", { name: "Add to Calendar", exact: true });
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Add plan",
+    "Schedule meal",
     "Schedule workout",
   ]);
   await menu
@@ -102,12 +103,12 @@ test("Calendar schedules a ready domain workout at the selected time through the
   ).toHaveText("Sep 7, 2026");
   await expect(
     start.getByRole("button", { name: "Choose start time" }),
-  ).toHaveText("9:05 AM");
+  ).toHaveText("09:05");
   await expect(
     dialog
       .getByRole("group", { name: "End", exact: true })
       .getByRole("button", { name: "Choose end time" }),
-  ).toHaveText("10:05 AM");
+  ).toHaveText("10:05");
   await expect(dialog).toContainText("Workout notes");
   await expect(dialog).toContainText("Bring your training notebook.");
   await dialog

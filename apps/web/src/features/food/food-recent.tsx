@@ -20,6 +20,7 @@ export function FoodRecent({
     .filter((entry) => {
       const key = JSON.stringify([
         entry.foodId,
+        entry.catalogueId,
         entry.nameSnapshot,
         entry.servingAmountSnapshot,
         entry.servingUnitSnapshot,

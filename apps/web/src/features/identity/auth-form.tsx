@@ -48,6 +48,7 @@ export function AuthForm({ signUp = false }: { signUp?: boolean }) {
           </p>
         )}
         <Form
+          autoComplete="on"
           retrySafe={false}
           form={form}
           onSubmit={async (input) => {

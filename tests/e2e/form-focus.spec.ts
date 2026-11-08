@@ -14,7 +14,7 @@ test("Fields keep a flush rounded focus ring across account, planning and Fitnes
     const result = await field.evaluate((node) => {
       const host =
         node.closest(
-          ".fitness-search, .fitness-select-option-search, .fitness-number-control, .fitness-notes-editor, .fitness-rest-disclosure, .password-field, .assistant-composer",
+          ".fitness-search, .fitness-workout-search, .fitness-select-option-search, .fitness-number-control, .notes-editor, .fitness-rest-disclosure, .password-field, .assistant-composer",
         ) ?? node;
       const css = getComputedStyle(host, host === node ? null : "::after");
       const rect = host.getBoundingClientRect();
@@ -100,7 +100,7 @@ test("Fields keep a flush rounded focus ring across account, planning and Fitnes
     "/tasks",
     "/fitness",
     "/fitness/workout/new",
-    "/assistant",
+    ...(info.config.metadata.releaseScope === "preview" ? ["/assistant"] : []),
   ]) {
     await page.goto(path);
     await expect(

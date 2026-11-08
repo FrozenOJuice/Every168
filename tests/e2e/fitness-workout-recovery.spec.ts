@@ -226,10 +226,14 @@ test("uncertain workout creation and updates retain their original intent across
   await page
     .getByLabel("Workout name", { exact: true })
     .fill("Recovered save intent");
+  const actions = page.locator(".fitness-builder-save-actions");
+  const beforeFailure = await actions.boundingBox();
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Retry same change", exact: true }),
   ).toBeVisible();
+  expect(await actions.boundingBox()).toEqual(beforeFailure);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   const firstSaved = (
     await (await page.request.get("/api/v1/strength-plans")).json()
   ).items;

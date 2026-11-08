@@ -1,4 +1,8 @@
 "use client";
+import { Pencil, Copy, Trash2 } from "lucide-react";
+import { TooltipButton } from "@/components/ui/tooltip-button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { SearchField } from "@/components/ui/search-field";
 import { FoodSourceNote } from "./food-source";
 import { RetainedReadError } from "@/components/ui/retained-read-error";
 import { useFoodWritePending } from "./food-write-provider";
@@ -12,7 +16,7 @@ import { useMe } from "@/features/identity/me";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { localDate } from "@168hours/domain-utils";
 import { number, formatTime, formatDate } from "@/lib/format";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { NutritionSummary, invalidateFood } from "./food-shared";
 type Actions = {
   onEdit: (e: FoodEntryDetail) => void;
@@ -29,7 +33,7 @@ export function FoodEntries({
   const cache = useQueryClient();
   const writePending = useFoodWritePending();
   const {
-    preferences: { timezone },
+    preferences: { timezone, timeFormat },
   } = useMe();
   const remove = useCommand({
     mutationFn: (e: FoodEntryDetail, key: string) =>
@@ -45,33 +49,57 @@ export function FoodEntries({
             <div className="row between">
               <div>
                 <h3>{e.nameSnapshot}</h3>
+                <p className="food-entry-energy">
+                  {e.nutrition.calories.value === null
+                    ? "Calories unknown"
+                    : `${number(e.nutrition.calories.value)}${e.nutrition.calories.unknownCount ? "+" : ""} kcal`}
+                  {e.nutrition.calories.unknownCount > 0 &&
+                  e.nutrition.calories.value !== null
+                    ? " · Partial total"
+                    : ""}
+                </p>
+                {(e.brandSnapshot || e.restaurantSnapshot) && (
+                  <p className="muted">
+                    {[
+                      ...new Set(
+                        [e.brandSnapshot, e.restaurantSnapshot].filter(Boolean),
+                      ),
+                    ].join(" · ")}
+                  </p>
+                )}
                 <p className="muted">
                   {number(e.quantity)} × {e.servingAmountSnapshot}{" "}
                   {e.servingUnitSnapshot} ·{" "}
                   {showDate
                     ? `${formatDate(localDate(e.consumedAt, timezone))} · `
                     : ""}
-                  {formatTime(e.consumedAt, timezone)}
+                  {formatTime(e.consumedAt, timezone, false, timeFormat)}
                   {e.mealType !== "other" ? ` · ${e.mealType}` : ""}
                 </p>
               </div>
               <div className="row">
-                <button
-                  className="button"
+                <TooltipButton
+                  tooltip="Edit entry"
+                  aria-label="Edit entry"
+                  className="icon-button"
                   disabled={writePending}
                   onClick={() => onEdit(e)}
                 >
-                  Edit entry
-                </button>
-                <button
-                  className="button"
+                  <Pencil size={18} aria-hidden="true" />
+                </TooltipButton>
+                <TooltipButton
+                  tooltip="Copy entry"
+                  aria-label="Copy entry"
+                  className="icon-button"
                   disabled={writePending}
                   onClick={() => onRepeat(e)}
                 >
-                  Copy entry
-                </button>
-                <button
-                  className="button"
+                  <Copy size={18} aria-hidden="true" />
+                </TooltipButton>
+                <TooltipButton
+                  tooltip="Delete entry"
+                  aria-label="Delete entry"
+                  className="icon-button danger"
                   disabled={writePending || remove.isPending}
                   onClick={async () => {
                     if (
@@ -80,12 +108,11 @@ export function FoodEntries({
                       remove.mutate(e);
                   }}
                 >
-                  Delete entry
-                </button>
+                  <Trash2 size={18} aria-hidden="true" />
+                </TooltipButton>
               </div>
             </div>
-            <details>
-              <summary>Recorded nutrition and portions</summary>
+            <Disclosure label="Recorded nutrition and portions">
               <FoodSourceNote source={e.sourceSnapshot} />
               <NutritionSummary totals={e.nutrition} />
               {e.ingredientsSnapshot.length > 0 && (
@@ -102,7 +129,7 @@ export function FoodEntries({
                   ))}
                 </ul>
               )}
-            </details>
+            </Disclosure>
           </li>
         ))}
       </ul>
@@ -151,7 +178,7 @@ export function FoodDayEntries({
             {items.length ? (
               <FoodEntries entries={items} {...actions} />
             ) : (
-              <p className="muted text-small">Nothing logged yet.</p>
+              <Empty>Nothing logged yet.</Empty>
             )}
           </section>
         );
@@ -169,20 +196,19 @@ export function FoodHistory(actions: Actions) {
     getNextPageParam: (p) => p.nextCursor ?? undefined,
   });
   return (
-    <section className="form-stack">
-      <h2>Search past entries</h2>
+    <section className="food-history form-stack">
+      <div className="section-heading">
+        <h2>Search past entries</h2>
+      </div>
       <p className="muted">
         Most recently added entries first. Copy an entry to the selected day
         using its original nutrition.
       </p>
-      <label className="field">
-        Search recorded foods
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </label>
+      <SearchField
+        label="Search recorded foods"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
       {q.isPending ? (
         <Loading />
       ) : q.error && !q.data ? (
@@ -195,7 +221,11 @@ export function FoodHistory(actions: Actions) {
         />
       )}
       {!q.error && q.data?.pages.every((p) => !p.items.length) && (
-        <p>No recorded food yet.</p>
+        <Empty>
+          {search.trim()
+            ? "No entries match your search."
+            : "No recorded food yet."}
+        </Empty>
       )}
       <RetainedReadError query={q} label="food history" />
       {q.hasNextPage && !q.error && (

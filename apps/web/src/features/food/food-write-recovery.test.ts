@@ -24,7 +24,9 @@ const food = {
   archivedAt: null,
   ingredients: [],
   yieldServings: 1,
-  instructions: null,
+  notes: null,
+  recipe: null,
+  hasPhoto: false,
 };
 beforeEach(() => {
   vi.resetModules();
@@ -183,4 +185,212 @@ it("retains direct catalogue references and goal revisions in recovery", async (
       }),
     }).path,
   ).toBe("/api/v1/food-entries");
+});
+
+it("catalogue favourite recovery accepts only the exact revision-checked preference command", async () => {
+  const recovery = await import("./food-write-recovery");
+  const pending = {
+    owner,
+    path: `/api/v1/food-catalogue/${crypto.randomUUID()}/favourite`,
+    method: "POST",
+    key: crypto.randomUUID(),
+    version: '"1"',
+    body: JSON.stringify({ favourite: true }),
+  };
+  expect(recovery.parseFoodWrite(pending)).toEqual(pending);
+  expect(() =>
+    recovery.parseFoodWrite({ ...pending, version: null }),
+  ).toThrow();
+  expect(() =>
+    recovery.parseFoodWrite({ ...pending, method: "PUT" }),
+  ).toThrow();
+  expect(() =>
+    recovery.parseFoodWrite({
+      ...pending,
+      body: JSON.stringify({ favourite: true, calories: 99 }),
+    }),
+  ).toThrow();
+});
+
+it("retains and replays scheduled meals and validates versioned plan operations", async () => {
+  const recovery = await import("./food-write-recovery");
+  recovery.setFoodWriteOwner(owner);
+  const input = {
+    foodId: other,
+    scheduledAt: "2026-11-08T01:00:00Z",
+    quantity: 2,
+  };
+  const fetch = vi.fn().mockRejectedValueOnce(new Error("lost response"));
+  vi.stubGlobal("fetch", fetch);
+  await expect(recovery.foodApi.scheduleMeal(input, key)).rejects.toThrow();
+  expect(recovery.pendingFoodWrite()).toMatchObject({
+    path: "/api/v1/meal-plans",
+    key,
+    version: null,
+  });
+  fetch
+    .mockResolvedValueOnce(Response.json({ user: { id: owner } }))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...input,
+        id: other,
+        version: 1,
+        name: "Dinner",
+        createdAt: input.scheduledAt,
+        updatedAt: input.scheduledAt,
+      }),
+    );
+  await expect(recovery.retryFoodWrite()).resolves.toEqual({
+    view: "day",
+    at: input.scheduledAt,
+  });
+  expect(fetch.mock.calls[2]![1].body).toBe(fetch.mock.calls[0]![1].body);
+  const base = {
+    owner,
+    key,
+    path: `/api/v1/meal-plans/${other}/log`,
+    method: "POST",
+    version: '"3"',
+    body: JSON.stringify({
+      quantity: 1,
+      consumedAt: input.scheduledAt,
+      mealType: "other",
+    }),
+  };
+  expect(recovery.parseFoodWrite(base)).toEqual(base);
+  const copy = {
+    ...base,
+    path: `/api/v1/meal-plans/${other}/copy`,
+    body: JSON.stringify({ scheduledAt: input.scheduledAt, quantity: 2 }),
+  };
+  expect(recovery.parseFoodWrite(copy)).toEqual(copy);
+  expect(() => recovery.parseFoodWrite({ ...copy, version: null })).toThrow();
+
+  const repeating = {
+    ...copy,
+    method: "PUT",
+    path: `/api/v1/meal-plans/${other}`,
+    body: JSON.stringify({
+      scheduledAt: input.scheduledAt,
+      quantity: 2,
+      scope: "following",
+      seriesVersion: 3,
+      repeat: {
+        timezone: "America/Edmonton",
+        startDate: "2026-11-02",
+        untilDate: "2026-11-30",
+        startMinute: 1080,
+        frequency: "weekly",
+        interval: 1,
+        weekdays: [1, 3],
+      },
+    }),
+  };
+  expect(recovery.parseFoodWrite(repeating)).toEqual(repeating);
+  const removal = {
+    ...repeating,
+    method: "DELETE",
+    body: JSON.stringify({ scope: "all", seriesVersion: 3 }),
+  };
+  expect(recovery.parseFoodWrite(removal)).toEqual(removal);
+  expect(() =>
+    recovery.parseFoodWrite({
+      ...removal,
+      body: JSON.stringify({ scope: "all" }),
+    }),
+  ).toThrow();
+  const adjusted = {
+    ...base,
+    body: JSON.stringify({
+      quantity: 1,
+      consumedAt: input.scheduledAt,
+      foodVersion: 4,
+      ingredientQuantities: [2],
+    }),
+  };
+  expect(recovery.parseFoodWrite(adjusted)).toEqual(adjusted);
+  expect(() =>
+    recovery.parseFoodWrite({
+      ...base,
+      body: JSON.stringify({
+        quantity: 1,
+        consumedAt: input.scheduledAt,
+        ingredientQuantities: [2],
+      }),
+    }),
+  ).toThrow();
+  expect(() => recovery.parseFoodWrite({ ...base, version: null })).toThrow();
+  expect(() => recovery.parseFoodWrite({ ...base, method: "PUT" })).toThrow();
+  expect(
+    recovery.parseFoodWrite({
+      ...base,
+      path: `/api/v1/meal-plans/${other}`,
+      method: "DELETE",
+      body: null,
+    }),
+  ).toMatchObject({ method: "DELETE" });
+});
+
+it("validates grocery generation and scoped list saves and restores the created list destination", async () => {
+  const recovery = await import("./food-write-recovery");
+  recovery.setFoodWriteOwner(owner);
+  const command = {
+    owner,
+    key,
+    path: "/api/v1/grocery-lists/from-plans",
+    method: "POST",
+    version: null,
+    body: JSON.stringify({
+      name: "Shopping",
+      from: "2026-11-02",
+      to: "2026-11-08",
+    }),
+  };
+  expect(recovery.parseFoodWrite(command)).toEqual(command);
+  const saved = {
+    id: other,
+    version: 1,
+    name: "Shopping",
+    items: [],
+    from: "2026-11-02",
+    to: "2026-11-08",
+    createdAt: "2026-11-02T18:00:00Z",
+    updatedAt: "2026-11-02T18:00:00Z",
+  };
+  const fetch = vi.fn().mockRejectedValueOnce(new TypeError("offline"));
+  vi.stubGlobal("fetch", fetch);
+  await expect(
+    recovery.foodApi.generateGroceries(JSON.parse(command.body), key),
+  ).rejects.toThrow();
+  fetch
+    .mockResolvedValueOnce(Response.json({ user: { id: owner } }))
+    .mockResolvedValueOnce(Response.json(saved));
+  await expect(recovery.retryFoodWrite()).resolves.toEqual({
+    view: "groceries",
+    groceryId: other,
+  });
+  const update = {
+    ...command,
+    path: `/api/v1/grocery-lists/${other}`,
+    method: "PUT",
+    version: '"1"',
+    body: JSON.stringify({ name: "Shopping", items: [] }),
+  };
+  expect(recovery.parseFoodWrite(update)).toEqual(update);
+  expect(() => recovery.parseFoodWrite({ ...update, version: null })).toThrow();
+  fetch.mockRejectedValueOnce(new TypeError("offline"));
+  await expect(
+    recovery.foodApi.deleteGroceryList(
+      other,
+      1,
+      "00000000-0000-4000-8000-000000000004",
+    ),
+  ).rejects.toThrow();
+  fetch
+    .mockResolvedValueOnce(Response.json({ user: { id: owner } }))
+    .mockResolvedValueOnce(Response.json({ ok: true }));
+  await expect(recovery.retryFoodWrite()).resolves.toEqual({
+    view: "groceries",
+    groceryId: null,
+  });
 });

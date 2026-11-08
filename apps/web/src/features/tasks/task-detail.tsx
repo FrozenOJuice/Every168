@@ -3,8 +3,23 @@ import { useConfirm } from "@/components/ui/confirmation-provider";
 
 import Link from "next/link";
 import { localDate } from "@168hours/domain-utils";
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { taskInput } from "@168hours/contracts";
+import {
+  Check,
+  Circle,
+  MoreHorizontal,
+  Pencil,
+  CalendarPlus,
+  Clock3,
+} from "lucide-react";
+import {
+  ContextMenu,
+  type ContextMenuAction,
+} from "@/components/ui/context-menu";
+import { TooltipButton } from "@/components/ui/tooltip-button";
+import { useTaskForm } from "./tasks-shared";
 import type {
   TaskDetail as Detail,
   TaskStateInput,
@@ -12,7 +27,7 @@ import type {
 } from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
-import { Loading, ErrorState } from "@/components/ui/feedback";
+import { Empty, Loading, ErrorState } from "@/components/ui/feedback";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { formatDate, formatTime } from "@/lib/format";
 import { TaskEditor } from "./task-editor";
@@ -50,6 +65,7 @@ export function TaskDetail({
 type Action =
   | { type: "state"; input: TaskStateInput }
   | { type: "duplicate" }
+  | { type: "subtask"; id: string; completed: boolean }
   | { type: "delete" }
   | { type: "unschedule"; id: string; version: number }
   | { type: "deleteTime"; id: string; version: number };
@@ -75,6 +91,23 @@ function Contents({
   } = useMe();
   const command = useCommand({
     mutationFn: async (action: Action, key: string) => {
+      if (action.type === "subtask")
+        return api.saveTask(
+          task.id,
+          taskInput.parse({
+            ...Object.fromEntries(
+              Object.keys(taskInput.shape).map((key) => [
+                key,
+                task[key as keyof typeof task],
+              ]),
+            ),
+            subtasks: task.subtasks.map((s) =>
+              s.id === action.id ? { ...s, completed: action.completed } : s,
+            ),
+          }),
+          task.version,
+          key,
+        );
       if (action.type === "state")
         return api.changeTask(task.id, action.input, task.version, key);
       if (action.type === "duplicate")
@@ -101,6 +134,7 @@ function Contents({
         <h2>Edit task</h2>
         <TaskEditor
           task={task}
+          onCancel={() => setEditing(false)}
           onSaved={() => {
             onChanged();
             setEditing(false);
@@ -128,13 +162,112 @@ function Contents({
     );
   return (
     <div className="stack task-details">
-      <div>
+      <TaskActionGuard busy={command.isPending} />
+      <div className="task-detail-heading">
         <h2>{task.title}</h2>
         <p className="muted">
-          {task.status.replaceAll("_", " ")} {task.archived ? "· Archived" : ""}
+          {
+            {
+              todo: "To do",
+              in_progress: "In progress",
+              done: "Completed",
+              skipped: "Skipped",
+            }[task.status]
+          }{" "}
+          {task.archived ? "· Archived" : ""}
           {task.inbox ? " · Inbox" : ""}
         </p>
       </div>
+      <fieldset disabled={command.isPending} className="task-actions">
+        <button
+          className="button primary"
+          onClick={() =>
+            act({
+              type: "state",
+              input: {
+                status:
+                  task.status === "done" || task.status === "skipped"
+                    ? "todo"
+                    : "done",
+              },
+            })
+          }
+        >
+          {task.status === "done" || task.status === "skipped"
+            ? "Reopen task"
+            : "Complete task"}
+        </button>
+        <button className="button" onClick={() => setEditing(true)}>
+          <Pencil size={18} aria-hidden="true" />
+          Edit task
+        </button>
+        <TaskActions
+          disabled={command.isPending}
+          actions={[
+            ...(task.status === "todo"
+              ? [
+                  {
+                    label: "Mark in progress",
+                    run: () =>
+                      act({ type: "state", input: { status: "in_progress" } }),
+                  },
+                ]
+              : []),
+            ...(task.status === "in_progress"
+              ? [
+                  {
+                    label: "Mark to do",
+                    run: () =>
+                      act({ type: "state", input: { status: "todo" } }),
+                  },
+                ]
+              : []),
+            ...(task.inbox
+              ? [
+                  {
+                    label: "Move out of Inbox",
+                    run: () => act({ type: "state", input: { inbox: false } }),
+                  },
+                ]
+              : []),
+            ...(task.repeat && !task.advanced
+              ? [
+                  {
+                    label: "Skip occurrence",
+                    run: async () => {
+                      if (
+                        await confirm(
+                          "Skip this occurrence and create the next?",
+                        )
+                      )
+                        act({ type: "state", input: { status: "skipped" } });
+                    },
+                  },
+                ]
+              : []),
+            { separator: true },
+            { label: "Duplicate task", run: () => act({ type: "duplicate" }) },
+            {
+              label: task.archived ? "Restore task" : "Archive task",
+              run: () =>
+                act({ type: "state", input: { archived: !task.archived } }),
+            },
+            {
+              label: "Delete task",
+              destructive: true,
+              run: async () => {
+                if (
+                  await confirm(
+                    "Delete this task, its scheduled blocks and its recorded time? Repeating tasks will not advance from a deleted occurrence.",
+                  )
+                )
+                  act({ type: "delete" });
+              },
+            },
+          ]}
+        />
+      </fieldset>
+      <CommandError command={command} />
       {task.notes && <p className="task-notes">{task.notes}</p>}
       <dl className="task-metadata">
         {task.dueDate && (
@@ -149,10 +282,12 @@ function Contents({
             <dd>{formatDate(task.plannedDate)}</dd>
           </div>
         )}
-        <div>
-          <dt>Priority</dt>
-          <dd>{task.priority}</dd>
-        </div>
+        {task.priority !== "none" && (
+          <div>
+            <dt>Priority</dt>
+            <dd>{task.priority[0]!.toUpperCase() + task.priority.slice(1)}</dd>
+          </div>
+        )}
         {task.tags.length > 0 && (
           <div>
             <dt>Tags</dt>
@@ -163,7 +298,8 @@ function Contents({
           <div>
             <dt>Repeat</dt>
             <dd>
-              {task.repeat.frequency}
+              {task.repeat.frequency[0]!.toUpperCase() +
+                task.repeat.frequency.slice(1)}
               {task.repeat.until ? ` through ${task.repeat.until}` : ""}
             </dd>
           </div>
@@ -184,100 +320,27 @@ function Contents({
           <ul className="task-checklist">
             {task.subtasks.map((s) => (
               <li key={s.id}>
-                {s.completed ? "✓" : "○"} {s.title}
+                <button
+                  type="button"
+                  className="task-checklist-toggle"
+                  aria-pressed={s.completed}
+                  disabled={command.isPending}
+                  onClick={() =>
+                    act({ type: "subtask", id: s.id, completed: !s.completed })
+                  }
+                >
+                  {s.completed ? (
+                    <Check size={18} aria-hidden="true" />
+                  ) : (
+                    <Circle size={18} aria-hidden="true" />
+                  )}
+                  <span>{s.title}</span>
+                </button>
               </li>
             ))}
           </ul>
-          <p className="muted text-small">
-            Edit this task to update its checklist.
-          </p>
         </section>
       )}
-      <fieldset disabled={command.isPending} className="task-actions">
-        <button
-          className="button primary"
-          onClick={() =>
-            act({
-              type: "state",
-              input: {
-                status:
-                  task.status === "done" || task.status === "skipped"
-                    ? "todo"
-                    : "done",
-              },
-            })
-          }
-        >
-          {task.status === "done" || task.status === "skipped"
-            ? "Reopen task"
-            : "Complete task"}
-        </button>
-        {task.status === "todo" && (
-          <button
-            className="button"
-            onClick={() =>
-              act({ type: "state", input: { status: "in_progress" } })
-            }
-          >
-            Mark in progress
-          </button>
-        )}
-        {task.status === "in_progress" && (
-          <button
-            className="button"
-            onClick={() => act({ type: "state", input: { status: "todo" } })}
-          >
-            Mark to do
-          </button>
-        )}
-        {task.inbox && (
-          <button
-            className="button"
-            onClick={() => act({ type: "state", input: { inbox: false } })}
-          >
-            Move out of Inbox
-          </button>
-        )}
-        <button className="button" onClick={() => setEditing(true)}>
-          Edit task
-        </button>
-        {task.repeat && !task.advanced && (
-          <button
-            className="button"
-            onClick={async () => {
-              if (await confirm("Skip this occurrence and create the next?"))
-                act({ type: "state", input: { status: "skipped" } });
-            }}
-          >
-            Skip occurrence
-          </button>
-        )}
-        <button className="button" onClick={() => act({ type: "duplicate" })}>
-          Duplicate task
-        </button>
-        <button
-          className="button"
-          onClick={() =>
-            act({ type: "state", input: { archived: !task.archived } })
-          }
-        >
-          {task.archived ? "Restore task" : "Archive task"}
-        </button>
-        <button
-          className="button danger"
-          onClick={async () => {
-            if (
-              await confirm(
-                "Delete this task, its scheduled blocks and its recorded time? Repeating tasks will not advance from a deleted occurrence.",
-              )
-            )
-              act({ type: "delete" });
-          }}
-        >
-          Delete task
-        </button>
-      </fieldset>
-      <CommandError command={command} />
       <section className="stack">
         <div className="row between">
           <h3>Scheduled work</h3>
@@ -286,11 +349,12 @@ function Contents({
             className="button"
             onClick={() => setForm("schedule")}
           >
+            <CalendarPlus size={18} aria-hidden="true" />
             Schedule work
           </button>
         </div>
         {schedules.length === 0 ? (
-          <p className="muted">No time reserved yet.</p>
+          <Empty>No time reserved yet.</Empty>
         ) : (
           schedules.map((s) => (
             <div key={s.id} className="task-time-row">
@@ -314,7 +378,6 @@ function Contents({
               >
                 Remove scheduled block
               </button>
-              <small>Open Calendar to move or edit this block.</small>
             </div>
           ))
         )}
@@ -327,11 +390,12 @@ function Contents({
             className="button"
             onClick={() => setForm("time")}
           >
+            <Clock3 size={18} aria-hidden="true" />
             Log actual time
           </button>
         </div>
         {times.length === 0 ? (
-          <p className="muted">No actual time recorded.</p>
+          <Empty>No actual time recorded.</Empty>
         ) : (
           times.map((t) => (
             <div key={t.id} className="task-time-row">
@@ -373,5 +437,47 @@ function Contents({
         )}
       </section>
     </div>
+  );
+}
+
+function TaskActionGuard({ busy }: { busy: boolean }) {
+  useTaskForm(false, busy);
+  return null;
+}
+function TaskActions({
+  actions,
+  disabled,
+}: {
+  actions: ContextMenuAction[];
+  disabled: boolean;
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
+  return (
+    <>
+      <TooltipButton
+        type="button"
+        className="icon-button"
+        aria-label="Task actions"
+        tooltip="Task actions"
+        aria-haspopup="menu"
+        aria-expanded={!!anchor && !disabled}
+        disabled={disabled}
+        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+      >
+        <MoreHorizontal size={18} aria-hidden="true" />
+      </TooltipButton>
+      {anchor && !disabled && (
+        <ContextMenu
+          label="Task actions"
+          anchor={anchor}
+          x={anchor.getBoundingClientRect().left}
+          y={anchor.getBoundingClientRect().bottom + 4}
+          actions={actions}
+          onClose={close}
+          anchorToggles
+        />
+      )}
+    </>
   );
 }

@@ -128,6 +128,7 @@ function TextDialog({
   return (
     <Dialog title={title} className="confirmation-dialog" onClose={onCancel}>
       <form
+        autoComplete="off"
         noValidate
         className="form-stack"
         onSubmit={(event) => {

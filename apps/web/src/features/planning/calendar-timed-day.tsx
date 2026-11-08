@@ -1,7 +1,10 @@
+import { formatClockMinute } from "@/lib/format";
+import { Empty } from "@/components/ui/feedback";
+import { useCalendarTime } from "./use-calendar-time";
 import Link from "next/link";
 import type { Week, CalendarActivity } from "@168hours/contracts";
 import { instantToLocalInput, overlaps } from "@168hours/domain-utils";
-import { formatTime } from "@/lib/format";
+
 import { activityOnDate } from "./calendar-activity";
 import { ActivityIcon } from "./calendar-day-feed";
 import { CalendarHourSlot } from "./calendar-hour-slot";
@@ -51,6 +54,7 @@ export function CalendarTimedDay({
   onQuickAction: (date: string, minute: number) => void;
   onShowDay: (date: string) => void;
 }) {
+  const { formatTime, timeFormat } = useCalendarTime();
   const interaction = useCalendarInteractions();
   const records = dayRecords(week, day.date, filter);
   const moments = activityOnDate(
@@ -165,9 +169,7 @@ export function CalendarTimedDay({
                 ))}
               </ol>
               {!records.length && (
-                <p className="muted">
-                  No time planned or recorded for this day.
-                </p>
+                <Empty>No time planned or recorded for this day.</Empty>
               )}
               <button
                 className="button"
@@ -207,6 +209,7 @@ export function CalendarTimedDay({
               currentHour={Math.floor(nowMinute / 60)}
               hourHeight={hourHeight}
               tickMinutes={tickMinutes}
+              timeFormat={timeFormat}
               onAdd={onAdd}
               onQuickAction={onQuickAction}
             />
@@ -227,7 +230,7 @@ export function CalendarTimedDay({
                 className="calendar-moment-marker"
                 style={{ top: hour * hourHeight + 14 }}
                 onClick={() => onShowDay(day.date)}
-                aria-label={`${entries.length} moment${entries.length === 1 ? "" : "s"} at ${String(hour).padStart(2, "0")}:00 on ${day.date}: ${entries.map((entry) => entry.title + " " + entry.summary).join(", ")}`}
+                aria-label={`${entries.length} moment${entries.length === 1 ? "" : "s"} at ${formatClockMinute(hour * 60, timeFormat)} on ${day.date}: ${entries.map((entry) => entry.title + " " + entry.summary).join(", ")}`}
               >
                 <ActivityIcon name={entries[0]!.icon} />
                 {entries.length > 1 && <small>{entries.length}</small>}

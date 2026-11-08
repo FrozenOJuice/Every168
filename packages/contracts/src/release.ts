@@ -9,7 +9,7 @@ export function releaseFeatures(scope: ReleaseScope = "core") {
     legacyCardio: scope === "preview",
     legacyDashboard: scope === "preview",
     calendarTemplates: scope === "preview",
-    tasks: scope === "preview",
+    tasks: true,
     food: true,
     assistant: scope === "preview",
     trainingPrograms: scope === "preview",

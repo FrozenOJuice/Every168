@@ -107,6 +107,9 @@ export const preferences = pgTable(
       .primaryKey()
       .references(() => user.id, { onDelete: "cascade" }),
     timezone: text("timezone").notNull().default("UTC"),
+    timeFormat: text("time_format", { enum: ["12h", "24h"] })
+      .notNull()
+      .default("24h"),
     weekStartsOn: integer("week_starts_on").notNull().default(1),
     weightUnit: text("weight_unit", { enum: ["kg", "lb"] })
       .notNull()
@@ -122,7 +125,7 @@ export const preferences = pgTable(
   (t) => [
     check(
       "preferences_values",
-      sql`${t.version}>0 and ${t.weekStartsOn} in (0,1) and ${t.weightUnit} in ('kg','lb') and ${t.distanceUnit} in ('m','km','yd','mi') and ${t.durationUnit} in ('min_sec','s','min','h') and char_length(${t.timezone}) between 1 and 100`,
+      sql`${t.version}>0 and ${t.timeFormat} in ('12h','24h') and ${t.weekStartsOn} in (0,1) and ${t.weightUnit} in ('kg','lb') and ${t.distanceUnit} in ('m','km','yd','mi') and ${t.durationUnit} in ('min_sec','s','min','h') and char_length(${t.timezone}) between 1 and 100`,
     ),
   ],
 );

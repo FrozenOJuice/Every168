@@ -2,7 +2,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { number } from "@/lib/format";
 import type { ExerciseWorkoutOrigin } from "./exercise-workout-return";
 import { WorkoutReference } from "./workout-reference";
@@ -39,7 +39,7 @@ export function WeightRecords({
       ) : (
         <>
           {!q.data.pages[0]?.items.length ? (
-            <p>No sets with both reps and weight recorded yet.</p>
+            <Empty>No sets with both reps and weight recorded yet.</Empty>
           ) : (
             <div className="fitness-weight-record-list">
               <div

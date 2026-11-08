@@ -2,9 +2,18 @@
 import { useConfirm } from "@/components/ui/confirmation-provider";
 
 import Link from "next/link";
+import { features } from "@/lib/release";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { CalendarDays, Plus } from "lucide-react";
+import {
+  CalendarDays,
+  Plus,
+  Circle,
+  CircleCheck,
+  ArrowUp,
+  ArrowDown,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -20,6 +29,10 @@ import {
 } from "@168hours/contracts";
 import { useDomainDay } from "@/features/workspace/domain-day-context";
 import { DomainDayPanel } from "@/features/workspace/domain-day-panel";
+import { ChoiceSelect } from "@/components/ui/choice-select";
+import { SearchField } from "@/components/ui/search-field";
+import { Disclosure } from "@/components/ui/disclosure";
+import { EditorBack } from "@/components/ui/editor-heading";
 import { Dialog } from "@/components/ui/dialog";
 import { Loading, ErrorState, Empty } from "@/components/ui/feedback";
 import { RoutinesPage } from "@/features/routines/routines-page";
@@ -37,7 +50,7 @@ const views = [
   ["upcoming", "Upcoming"],
   ["all", "All tasks"],
   ["projects", "Projects"],
-  ["routines", "Routines"],
+  ...(features.routines ? [["routines", "Routines"] as const] : []),
 ] as const;
 export function TasksPage() {
   const confirm = useConfirm();
@@ -58,6 +71,7 @@ export function TasksPage() {
     [projectEditor, setProjectEditor] = useState<
       Omit<Project, "taskCount" | "completedCount"> | "new" | null
     >(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState<TaskQuery["status"]>(
       params.get("status") === "all" ? "all" : "active",
@@ -159,12 +173,24 @@ export function TasksPage() {
       <div className="tasks-main domain-main">
         <h1 className="sr-only">Tasks</h1>
         <div className="domain-workspace-tools">
-          <nav className="tasks-nav" aria-label="Tasks views">
-            {views.map(([key, label]) => (
+          <nav className="domain-nav tasks-nav" aria-label="Tasks views">
+            {[
+              ["inbox", "Tasks"],
+              ["projects", "Projects"],
+              ...(features.routines ? [["routines", "Routines"]] : []),
+            ].map(([key, label]) => (
               <Link
                 key={key}
-                aria-current={view === key ? "page" : undefined}
-                href={href({ view: key, project: null, task: null })}
+                aria-current={
+                  (
+                    key === "inbox"
+                      ? !["projects", "routines"].includes(view) && !projectId
+                      : view === key || (key === "projects" && !!projectId)
+                  )
+                    ? "page"
+                    : undefined
+                }
+                href={href({ view: key!, project: null, task: null })}
               >
                 {label}
               </Link>
@@ -175,36 +201,32 @@ export function TasksPage() {
               className="button domain-mobile-day"
               onClick={() => setDayOpen(true)}
             >
-              <CalendarDays size={17} aria-hidden="true" />
+              <CalendarDays size={18} aria-hidden="true" />
               Day
             </button>
             <button
               className="button primary"
-              onClick={() => setCreating(true)}
+              onClick={() =>
+                view === "projects" && !projectId
+                  ? setProjectEditor("new")
+                  : setCreating(true)
+              }
             >
-              <Plus size={17} aria-hidden="true" />
-              New task
+              <Plus size={18} aria-hidden="true" />
+              {view === "projects" && !projectId
+                ? "Create project"
+                : "New task"}
             </button>
           </div>
         </div>
-        <div className="tasks-content">
+        <div className="workspace-content tasks-content">
           {view === "routines" ? (
             <RoutinesPage embedded />
           ) : view === "projects" && !projectId ? (
             <>
-              <div className="row between">
+              <div className="section-heading">
                 <h2>Projects</h2>
-                <button
-                  className="button"
-                  onClick={() => setProjectEditor("new")}
-                >
-                  Create project
-                </button>
               </div>
-              <p className="muted">
-                Bring related tasks together around something you want to
-                finish.
-              </p>
               {projects.isPending ? (
                 <Loading />
               ) : projects.error ? (
@@ -223,12 +245,19 @@ export function TasksPage() {
                           key={p.id}
                           href={href({ project: p.id })}
                         >
-                          <small>{p.status}</small>
+                          <small>
+                            {p.status[0]!.toUpperCase() + p.status.slice(1)}
+                          </small>
                           <h3>{p.name}</h3>
                           {p.description && <p>{p.description}</p>}
-                          <p>
-                            {p.completedCount} of {p.taskCount} tasks completed
-                          </p>
+                          <progress
+                            aria-label={`${p.name} completion`}
+                            value={p.completedCount}
+                            max={Math.max(1, p.taskCount)}
+                          />
+                          <small>
+                            {p.completedCount} of {p.taskCount} completed
+                          </small>
                           {p.targetDate && (
                             <small>Target {formatDate(p.targetDate)}</small>
                           )}
@@ -236,10 +265,7 @@ export function TasksPage() {
                       ))}
                   </div>
                   {projects.data.pages[0]!.items.length === 0 && (
-                    <Empty>
-                      No projects yet. Create one when several tasks belong
-                      together.
-                    </Empty>
+                    <Empty>No projects yet.</Empty>
                   )}
                   {projects.hasNextPage && (
                     <button
@@ -265,8 +291,11 @@ export function TasksPage() {
                   />
                 ) : (
                   <>
-                    <Link href={href({ project: null })}>← Projects</Link>
-                    <div className="row between">
+                    <EditorBack
+                      label="Back to Projects"
+                      href={href({ view: "projects", project: null })}
+                    />
+                    <div className="section-heading">
                       <h2>{project.data.name}</h2>
                       <button
                         className="button"
@@ -287,24 +316,32 @@ export function TasksPage() {
                   </>
                 )
               ) : (
-                <div>
-                  <p className="tasks-eyebrow">
-                    {view === "today" || view === "upcoming"
-                      ? formatDate(date, {
-                          weekday: "long",
-                          month: "long",
-                          day: "numeric",
-                        })
-                      : "Capture, choose, make time"}
-                  </p>
-                  <h2>{views.find(([key]) => key === view)?.[1]}</h2>
-                  {view === "today" && (
-                    <p className="muted">
-                      Planned or due by this day, plus scheduled work. Overdue
-                      tasks stay visible.
-                    </p>
-                  )}
-                </div>
+                <>
+                  <nav className="tasks-scopes" aria-label="Task lists">
+                    {views
+                      .filter(
+                        ([key]) => !["projects", "routines"].includes(key),
+                      )
+                      .map(([key, label]) => (
+                        <Link
+                          key={key}
+                          className="button"
+                          aria-current={view === key ? "page" : undefined}
+                          href={href({ view: key, project: null, task: null })}
+                        >
+                          {label}
+                        </Link>
+                      ))}
+                  </nav>
+                  <div className="section-heading">
+                    <h2>{views.find(([key]) => key === view)?.[1]}</h2>
+                    {(view === "today" || view === "upcoming") && (
+                      <span className="tasks-date">
+                        {formatDate(date, { month: "short", day: "numeric" })}
+                      </span>
+                    )}
+                  </div>
+                </>
               )}
               <QuickCapture
                 initial={{
@@ -314,67 +351,96 @@ export function TasksPage() {
                 }}
                 onSaved={changed}
               />
-              <details className="tasks-filters">
-                <summary>Search and filters</summary>
+              <div className="tasks-search-tools">
+                <SearchField
+                  label="Search tasks"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <button
+                  className="button"
+                  aria-expanded={filtersOpen}
+                  aria-controls="task-filters"
+                  onClick={() => setFiltersOpen(!filtersOpen)}
+                >
+                  <SlidersHorizontal size={18} aria-hidden="true" />
+                  Filters
+                  {priority !== undefined ||
+                  tag ||
+                  status !== "active" ||
+                  archived
+                    ? " •"
+                    : ""}
+                </button>
+              </div>
+              <div id="task-filters" hidden={!filtersOpen}>
                 <div className="tasks-filter-grid">
-                  <label>
-                    Search tasks
-                    <input
-                      type="search"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
+                  <div className="field">
+                    <span>Task status</span>
+                    <ChoiceSelect
+                      label="Task status"
+                      value={status ?? "active"}
+                      options={[
+                        { value: "active", label: "Active" },
+                        { value: "done", label: "Completed" },
+                        { value: "skipped", label: "Skipped" },
+                        { value: "all", label: "All statuses" },
+                      ]}
+                      onChange={setStatus}
                     />
-                  </label>
-                  <label>
-                    Task status
-                    <select
-                      value={status}
-                      onChange={(e) =>
-                        setStatus(e.target.value as TaskQuery["status"])
-                      }
-                    >
-                      <option value="active">To do and in progress</option>
-                      <option value="done">Completed</option>
-                      <option value="skipped">Skipped</option>
-                      <option value="all">All statuses</option>
-                    </select>
-                  </label>
-                  <label>
-                    Priority filter
-                    <select
+                  </div>
+                  <div className="field">
+                    <span>Priority</span>
+                    <ChoiceSelect
+                      label="Priority filter"
                       value={priority ?? ""}
-                      onChange={(e) =>
+                      options={[
+                        { value: "", label: "All priorities" },
+                        ...["none", "low", "medium", "high"].map((value) => ({
+                          value,
+                          label: value[0]!.toUpperCase() + value.slice(1),
+                        })),
+                      ]}
+                      onChange={(value) =>
                         setPriority(
-                          (e.target.value ||
-                            undefined) as TaskQuery["priority"],
+                          (value || undefined) as TaskQuery["priority"],
                         )
                       }
-                    >
-                      <option value="">All priorities</option>
-                      {["none", "low", "medium", "high"].map((x) => (
-                        <option value={x} key={x}>
-                          {x}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    />
+                  </div>
                   <label>
-                    Filter by tag
+                    Tag
                     <input
+                      aria-label="Filter by tag"
                       value={tag}
                       onChange={(e) => setTag(e.target.value.toLowerCase())}
                     />
                   </label>
-                  <label className="task-check">
-                    <input
-                      type="checkbox"
-                      checked={archived}
-                      onChange={(e) => setArchived(e.target.checked)}
+                  <div className="field">
+                    <span>Collection</span>
+                    <ChoiceSelect
+                      label="Task collection"
+                      value={archived ? "archived" : "current"}
+                      options={[
+                        { value: "current", label: "Current tasks" },
+                        { value: "archived", label: "Archived tasks" },
+                      ]}
+                      onChange={(value) => setArchived(value === "archived")}
                     />
-                    Archived tasks
-                  </label>
+                  </div>
                 </div>
-              </details>
+                <button
+                  className="button"
+                  onClick={() => {
+                    setStatus("active");
+                    setPriority(undefined);
+                    setTag("");
+                    setArchived(false);
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
               {tasks.isPending ? (
                 <Loading />
               ) : tasks.error ? (
@@ -386,8 +452,21 @@ export function TasksPage() {
                 <>
                   {rows.length === 0 ? (
                     <Empty>
-                      No matching tasks. Capture something above or adjust your
-                      filters.
+                      {search.trim()
+                        ? "No tasks match your search."
+                        : priority !== undefined || tag || status !== "active"
+                          ? "No tasks match your filters."
+                          : archived
+                            ? "No archived tasks."
+                            : projectId
+                              ? "No active tasks in this project."
+                              : view === "today"
+                                ? "No active tasks for this day."
+                                : view === "upcoming"
+                                  ? "No upcoming tasks."
+                                  : view === "inbox"
+                                    ? "Your inbox is empty."
+                                    : "No active tasks."}
                     </Empty>
                   ) : projectId && project.data ? (
                     <>
@@ -395,6 +474,7 @@ export function TasksPage() {
                         const items = rows.filter(
                           (t) => t.sectionId === (section?.id ?? null),
                         );
+                        if (!items.length) return null;
                         return (
                           <section
                             key={section?.id ?? "none"}
@@ -432,8 +512,10 @@ export function TasksPage() {
                 </>
               )}
               {projectId && project.data && (
-                <details className="tasks-project-delete">
-                  <summary>Project actions</summary>
+                <Disclosure
+                  className="tasks-project-delete"
+                  label="Project actions"
+                >
                   <p>
                     Deleting this project keeps its tasks as standalone tasks.
                   </p>
@@ -450,7 +532,7 @@ export function TasksPage() {
                     Delete project
                   </button>
                   <CommandError command={removeProject} />
-                </details>
+                </Disclosure>
               )}
             </>
           )}
@@ -471,6 +553,7 @@ export function TasksPage() {
       {creating && (
         <TaskDialog title="Create task" onClose={() => setCreating(false)}>
           <TaskEditor
+            onCancel={() => setCreating(false)}
             initial={{
               inbox: view === "inbox",
               plannedDate: view === "today" ? date : null,
@@ -502,6 +585,7 @@ export function TasksPage() {
           onClose={() => setProjectEditor(null)}
         >
           <ProjectEditor
+            onCancel={() => setProjectEditor(null)}
             project={projectEditor === "new" ? undefined : projectEditor}
             onSaved={() => {
               setProjectEditor(null);
@@ -535,6 +619,7 @@ function QuickCapture({
   );
   return (
     <form
+      autoComplete="off"
       className="tasks-capture"
       onSubmit={(e) => {
         e.preventDefault();
@@ -618,30 +703,48 @@ function TaskRow({
     onSuccess: onChanged,
   });
   return (
-    <li className="tasks-row">
+    <li className="tasks-row" data-completed={t.status === "done"}>
       <button
         className="icon-button task-complete"
         aria-label={`${t.status === "done" ? "Reopen" : "Complete"} ${t.title}`}
         disabled={command.isPending}
         onClick={() => command.mutate("complete")}
       >
-        {t.status === "done" ? "✓" : "○"}
+        {t.status === "done" ? (
+          <CircleCheck size={20} aria-hidden="true" />
+        ) : (
+          <Circle size={20} aria-hidden="true" />
+        )}
       </button>
       <Link href={href} className="tasks-row-content">
         <strong>{t.title}</strong>
-        <span>
-          {t.status === "in_progress" ? "In progress · " : ""}
-          {t.dueDate
-            ? `${t.dueDate < date && t.status !== "done" ? "Overdue · " : ""}Due ${formatDate(t.dueDate)} · `
-            : ""}
-          {t.plannedDate ? `Planned ${formatDate(t.plannedDate)} · ` : ""}
-          {t.priority !== "none" ? `${t.priority} priority · ` : ""}
-          {t.subtasks.length
-            ? `${t.subtasks.filter((s) => s.completed).length}/${t.subtasks.length} subtasks · `
-            : ""}
-          {t.repeat ? `Repeats ${t.repeat.frequency}` : ""}
+        <span className="tasks-row-meta">
+          {[
+            t.status === "in_progress"
+              ? "In progress"
+              : t.status === "skipped"
+                ? "Skipped"
+                : t.status === "done"
+                  ? "Completed"
+                  : null,
+            t.dueDate
+              ? `${t.dueDate < date && !["done", "skipped"].includes(t.status) ? "Overdue · " : ""}Due ${formatDate(t.dueDate)}`
+              : null,
+            t.plannedDate ? `Planned ${formatDate(t.plannedDate)}` : null,
+            t.priority !== "none"
+              ? `${t.priority[0]!.toUpperCase() + t.priority.slice(1)} priority`
+              : null,
+            t.subtasks.length
+              ? `${t.subtasks.filter((s) => s.completed).length}/${t.subtasks.length} subtasks`
+              : null,
+            t.repeat ? `Repeats ${t.repeat.frequency}` : null,
+            ...t.tags.map((tag) => `#${tag}`),
+          ]
+            .filter(Boolean)
+            .map((label, i) => (
+              <span key={i}>{label}</span>
+            ))}
         </span>
-        {t.tags.length > 0 && <small>{t.tags.join(" · ")}</small>}
       </Link>
       {ordered && (
         <div>
@@ -651,7 +754,7 @@ function TaskRow({
             aria-label={`Move ${t.title} up`}
             onClick={() => command.mutate("up")}
           >
-            ↑
+            <ArrowUp size={18} aria-hidden="true" />
           </button>
           <button
             disabled={command.isPending}
@@ -659,7 +762,7 @@ function TaskRow({
             aria-label={`Move ${t.title} down`}
             onClick={() => command.mutate("down")}
           >
-            ↓
+            <ArrowDown size={18} aria-hidden="true" />
           </button>
         </div>
       )}

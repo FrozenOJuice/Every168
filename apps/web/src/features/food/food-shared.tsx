@@ -1,10 +1,13 @@
 "use client";
+import { ArrowLeft } from "lucide-react";
 import { useConfirm } from "@/components/ui/confirmation-provider";
 
 import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -44,6 +47,7 @@ export function FoodDialog({
   );
   return (
     <Dialog
+      className="food-dialog"
       title={title}
       busy={busy || writePending}
       onClose={async () => {
@@ -61,6 +65,81 @@ export function FoodDialog({
         </DirtyContext.Provider>
       </FormBusyContext.Provider>
     </Dialog>
+  );
+}
+/** Page editors use the same dirty/busy boundary as Food dialogs. */
+export function FoodPageFormScope({ children }: { children: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const pending = useFoodWritePending();
+  useUnsavedChanges(
+    dirty || busy || pending,
+    "Your unsaved meal changes will be discarded.",
+    busy || pending,
+  );
+  return (
+    <FormBusyContext.Provider value={setBusy}>
+      <DirtyContext.Provider value={setDirty}>{children}</DirtyContext.Provider>
+    </FormBusyContext.Provider>
+  );
+}
+/** An inline food editor owns its close guard independently of the retained meal draft. */
+export function FoodDefinitionWorkspace({
+  title,
+  backLabel,
+  onClose,
+  children,
+}: {
+  title: string;
+  backLabel: string;
+  onClose: () => void;
+  children: (close: () => Promise<void>) => ReactNode;
+}) {
+  const root = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    root.current
+      ?.querySelector<HTMLInputElement>("input")
+      ?.focus({ preventScroll: true });
+    root.current?.scrollIntoView({ block: "start" });
+  }, []);
+  const confirm = useConfirm();
+  const pending = useFoodWritePending();
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(
+    dirty || busy || pending,
+    "Your unsaved food changes will be discarded.",
+    busy || pending,
+  );
+  const close = async () => {
+    if (
+      !busy &&
+      !pending &&
+      (!dirty || (await confirm("Discard unsaved food changes?")))
+    )
+      onClose();
+  };
+  return (
+    <section
+      ref={root}
+      className="food-definition-workspace"
+      aria-label={title}
+    >
+      <button
+        type="button"
+        className="fitness-back"
+        disabled={busy || pending}
+        onClick={() => void close()}
+      >
+        <ArrowLeft size={18} aria-hidden="true" />
+        {backLabel}
+      </button>
+      <FormBusyContext.Provider value={setBusy}>
+        <DirtyContext.Provider value={setDirty}>
+          {children(close)}
+        </DirtyContext.Provider>
+      </FormBusyContext.Provider>
+    </section>
   );
 }
 export async function invalidateFood(cache: QueryClient) {

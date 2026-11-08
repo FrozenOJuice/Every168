@@ -310,18 +310,19 @@ test("mixed selected plans move together, retry once, and keep group undo/redo a
   await timePicker
     .getByRole("listbox", { name: "Hour", exact: true })
     .press("Home");
+  for (let i = 0; i < 13; i++)
+    await timePicker
+      .getByRole("listbox", { name: "Hour", exact: true })
+      .press("ArrowDown");
   await timePicker
     .getByRole("listbox", { name: "Minute", exact: true })
     .press("Home");
-  await timePicker
-    .getByRole("listbox", { name: "AM/PM", exact: true })
-    .press("End");
   await timePicker
     .getByRole("button", { name: "Set time", exact: true })
     .click();
   await expect(
     editor.getByRole("button", { name: "Start time", exact: true }),
-  ).toHaveText("1:00 PM");
+  ).toHaveText("13:00");
   await page.screenshot({
     path: testInfo.outputPath("move-selected-plans.png"),
   });

@@ -103,6 +103,17 @@ export function exerciseClient(http: Http) {
         headers: writeHeaders(key, version),
         body: body(v),
       }),
+    favouriteStrengthPlan: (
+      id: string,
+      favourite: boolean,
+      version: number,
+      key?: string,
+    ) =>
+      http<StrengthPlan>("/api/v1/strength-plans/" + id + "/favourite", {
+        method: "PUT",
+        headers: writeHeaders(key, version),
+        body: body({ favourite }),
+      }),
     deleteStrengthPlan: (id: string, version: number, key?: string) =>
       http<{ ok: true }>("/api/v1/strength-plans/" + id, {
         method: "DELETE",

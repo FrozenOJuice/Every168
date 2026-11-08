@@ -18,3 +18,5 @@ export * from "./training-programs";
 export * from "./tasks";
 
 export * from "./release";
+
+export * from "./groceries";

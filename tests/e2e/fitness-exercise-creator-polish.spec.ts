@@ -32,6 +32,19 @@ test("creator explains fields, shares discard confirmation and recovers an uncer
     .click();
   const form = creator(page);
   await expect(form.getByLabel("Exercise name", { exact: true })).toBeFocused();
+  const back = form.getByRole("button", {
+    name: "Back to Exercises",
+    exact: true,
+  });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(form).toHaveCount(0);
+  const create = page.locator("#exercises").getByRole("button", {
+    name: "Create exercise",
+    exact: true,
+  });
+  await expect(create).toBeFocused();
+  await create.click();
   await expect(
     form.getByText("Equipment (optional)", { exact: true }),
   ).toBeVisible();
@@ -61,7 +74,7 @@ test("creator explains fields, shares discard confirmation and recovers an uncer
   await form
     .getByLabel("Exercise name", { exact: true })
     .fill("Recovered movement");
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await back.click();
   const discard = page.getByRole("dialog", {
     name: "Discard exercise changes?",
     exact: true,
@@ -94,6 +107,7 @@ test("creator explains fields, shares discard confirmation and recovers an uncer
   await expect(
     form.getByRole("button", { name: "Cancel", exact: true }),
   ).toBeDisabled();
+  await expect(back).toBeDisabled();
   await page
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Calendar", exact: true })
@@ -210,6 +224,23 @@ test("creation inside a workout confirms addition and retains the workout", asyn
     .locator("#exercises")
     .getByRole("button", { name: "Create exercise", exact: true })
     .click();
+  await expect
+    .poll(async () => {
+      const pane = (await page
+        .locator(".fitness-primary-pane:visible")
+        .boundingBox())!;
+      const input = (await creator(page)
+        .getByLabel("Exercise name", { exact: true })
+        .boundingBox())!;
+      const inset = await creator(page).evaluate((e) =>
+        parseFloat(getComputedStyle(e).getPropertyValue("--page-gutter")),
+      );
+      return Math.max(
+        Math.abs(input.x - pane.x - inset),
+        Math.abs(pane.x + pane.width - input.x - input.width - inset),
+      );
+    })
+    .toBeLessThan(1);
   await creator(page)
     .getByLabel("Exercise name", { exact: true })
     .fill("Workout movement");

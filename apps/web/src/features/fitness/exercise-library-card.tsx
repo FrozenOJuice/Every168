@@ -63,7 +63,6 @@ export function ExerciseLibraryCard({
             type="button"
             className="fitness-card-add"
             aria-label={`Add ${item.name}`}
-            title="Add to workout"
             disabled={add.isPending || !!item.exercise?.archivedAt}
             onClick={() => add.mutate()}
           >

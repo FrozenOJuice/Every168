@@ -1,4 +1,5 @@
 "use client";
+import { Empty } from "@/components/ui/feedback";
 
 import {
   useCallback,
@@ -89,7 +90,7 @@ export function LiveWorkout({
   return (
     <div className="fitness-live-workout">
       {!value.length && (
-        <p className="muted">No exercises yet. Use Edit workout to add some.</p>
+        <Empty>No exercises yet. Use Edit workout to add some.</Empty>
       )}
       <div className="fitness-live-exercise-list" ref={root}>
         {value.map((exercise, index) => (

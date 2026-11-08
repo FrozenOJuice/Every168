@@ -24,12 +24,12 @@ export function WorkoutMeasurementsEditor({
     .join(" · ");
   return (
     <div
-      className="fitness-inline-editor fitness-workout-measurements-editor"
+      className="inline-editor fitness-workout-measurements-editor"
       data-open={open}
     >
       <button
         type="button"
-        className="fitness-inline-editor-heading"
+        className="inline-editor-heading"
         aria-label={`Configure measurements for ${name}`}
         aria-describedby={`${id}-summary`}
         aria-expanded={open}
@@ -45,7 +45,7 @@ export function WorkoutMeasurementsEditor({
           </span>
         </span>
         <ChevronDown
-          className="fitness-disclosure-chevron"
+          className="disclosure-chevron"
           size={16}
           aria-hidden="true"
         />

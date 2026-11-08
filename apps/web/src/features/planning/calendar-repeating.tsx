@@ -1,117 +1,47 @@
 "use client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import type {
   Block,
   BlockInput,
   CalendarItem,
   CalendarItemInput,
-  SeriesInput,
   PlanConversionInput,
 } from "@168hours/contracts";
 import { uncertainWrite } from "@168hours/api-client";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { CalendarPlanPopover } from "./calendar-plan-popover";
 import { useCalendarInteractions } from "./calendar-interactions";
 import { invalidateCalendar } from "./invalidate-calendar";
 
-export function repeatSummary(rule: SeriesInput) {
-  const weekdays = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-  ];
-  const cadence =
-    rule.frequency === "daily"
-      ? rule.interval === 1
-        ? "Every day"
-        : `Every ${rule.interval} days`
-      : `${rule.interval === 1 ? "Every week" : `Every ${rule.interval} weeks`} on ${rule.weekdays.map((d) => weekdays[d]).join(", ")}`;
-  return `${cadence} until ${formatDate(rule.untilDate, { month: "long", day: "numeric", year: "numeric" })}`;
-}
-export function CalendarRepeatSummary({
-  id,
-  onEdit,
-  disabled,
-}: {
-  id: string;
-  onEdit: () => void;
-  disabled?: boolean;
-}) {
-  const q = useQuery({
-    queryKey: ["calendar-series", id],
-    queryFn: () => api.getCalendarSeries(id),
-  });
-  return (
-    <div className="stack">
-      <small>
-        {q.data ? repeatSummary(q.data) : "Repeating plan"}
-        {q.isError ? " · Rule unavailable" : ""}
-      </small>
-      <button
-        type="button"
-        className="button"
-        disabled={disabled}
-        onClick={onEdit}
-      >
-        Edit repeating rule
-      </button>
-    </div>
-  );
-}
 export type OccurrenceScope = "this" | "following" | "all";
 export function CalendarOccurrenceOptions({
   scope,
   onScope,
-  preserve,
-  onPreserve,
   disabled,
 }: {
   scope: OccurrenceScope;
   onScope: (scope: OccurrenceScope) => void;
-  preserve: boolean;
-  onPreserve: (value: boolean) => void;
   disabled?: boolean;
 }) {
-  const scopeId = useId();
   return (
     <div className="form-stack">
-      <label htmlFor={scopeId}>Apply changes to</label>
-      <select
-        id={scopeId}
-        value={scope}
-        disabled={disabled}
-        onChange={(e) => onScope(e.target.value as OccurrenceScope)}
-      >
-        <option value="this">This occurrence</option>
-        <option value="following">This and following occurrences</option>
-        <option value="all">Entire series</option>
-      </select>
-      {scope !== "this" && (
-        <label className="calendar-all-day-toggle">
-          <input
-            type="checkbox"
-            checked={!preserve}
-            disabled={disabled}
-            onChange={(e) => onPreserve(!e.target.checked)}
-          />
-          Replace individual edits
-        </label>
-      )}
-      {scope !== "this" && (
-        <small>
-          {preserve
-            ? "Individual edits within the new date range stay as they are."
-            : "Individual edits will be replaced by the repeating rule."}{" "}
-          Deleted occurrences stay excluded.
-        </small>
-      )}
+      <div className="field">
+        <span>Apply changes to</span>
+        <ChoiceSelect
+          label="Apply changes to"
+          value={scope}
+          disabled={disabled}
+          onChange={onScope}
+          options={[
+            { value: "this", label: "This occurrence" },
+            { value: "following", label: "This and following occurrences" },
+            { value: "all", label: "Entire series" },
+          ]}
+        />
+      </div>
     </div>
   );
 }

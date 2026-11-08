@@ -201,7 +201,7 @@ test("creation preview keeps library beside draft and saves shared and individua
   await expect(restMinutes).toHaveValue("01");
   await expect(restSeconds).toHaveValue("30");
   await expect(quick.locator(".fitness-rest-summary")).toHaveText("1m 30s");
-  await expect(quick.locator(".fitness-note-indicator")).toHaveCount(0);
+  await expect(quick.locator(".note-indicator")).toHaveCount(0);
   await restMinutes.fill("");
   await expect(restMinutes).toHaveValue("");
   await restSeconds.fill("");

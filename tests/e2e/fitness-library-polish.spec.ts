@@ -37,10 +37,7 @@ test("library explains visibility and empty states and extends every sort withou
   );
   await hidden.click();
   await expect(
-    library.getByRole("heading", {
-      name: "No hidden or archived exercises",
-      exact: true,
-    }),
+    library.getByText("No hidden or archived exercises.", { exact: true }),
   ).toBeVisible();
   await expect(
     library.getByText(
@@ -50,24 +47,18 @@ test("library explains visibility and empty states and extends every sort withou
   ).toBeVisible();
   await favourites.click();
   await expect(
-    library.getByRole("heading", { name: "No hidden favourites", exact: true }),
+    library.getByText("No hidden favourites.", { exact: true }),
   ).toBeVisible();
   await hidden.click();
   await expect(
-    library.getByRole("heading", {
-      name: "No favourite exercises yet",
-      exact: true,
-    }),
+    library.getByText("No favourite exercises yet.", { exact: true }),
   ).toBeVisible();
   await favourites.click();
   await library
     .getByRole("searchbox", { name: "Find an exercise" })
     .fill("No matching synthetic movement");
   await expect(
-    library.getByRole("heading", {
-      name: "No matching exercises",
-      exact: true,
-    }),
+    library.getByText("No matching exercises.", { exact: true }),
   ).toBeVisible();
   await library.getByRole("button", { name: "Clear all", exact: true }).click();
   for (let index = 0; index < 33; index++) {

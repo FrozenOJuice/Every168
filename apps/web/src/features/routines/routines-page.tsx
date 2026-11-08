@@ -53,9 +53,7 @@ export function RoutinesPage({ embedded = false }: { embedded?: boolean }) {
           ))}
         </div>
       ) : (
-        <Empty>
-          No routines yet. Add one to keep a checklist you use often.
-        </Empty>
+        <Empty>No routines yet.</Empty>
       )}
       {editing && (
         <Dialog
@@ -178,6 +176,7 @@ function RoutineEditor({
   }
   return (
     <form
+      autoComplete="off"
       className="form-stack routine-editor"
       onSubmit={(event) => {
         event.preventDefault();

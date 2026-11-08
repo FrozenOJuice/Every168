@@ -1,3 +1,4 @@
+import { groceriesRoutes } from "./modules/nutrition/groceries.routes.js";
 import { releaseFeatures } from "@168hours/contracts";
 import { tasksRoutes } from "./modules/tasks/tasks.routes.js";
 import { trainingProgramsRoutes } from "./modules/exercise/training-programs.routes.js";
@@ -46,6 +47,7 @@ export function createApp({
   goals,
   dashboard,
   nutrition,
+  groceries,
   hydration,
   body,
   exercises,
@@ -134,6 +136,7 @@ export function createApp({
     ...(features.food
       ? [
           nutritionRoutes(nutrition, writes),
+          groceriesRoutes(groceries, writes),
           hydrationRoutes(hydration, writes),
           bodyRoutes(body, writes),
         ]

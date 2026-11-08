@@ -6,12 +6,13 @@ import { CalendarDays, Clock, ChevronDown } from "lucide-react";
 import { localDate, weekRange } from "@168hours/domain-utils";
 import { CalendarDatePicker } from "@/features/planning/calendar-date-picker";
 import { useMe } from "@/features/identity/me";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatClockInput, type TimeFormat } from "@/lib/format";
 
 export function SessionStartField({
   id = "session-start",
   kind = "start",
   timeLabel,
+  timeFormat = "12h",
   value,
   onChange,
   invalid,
@@ -21,6 +22,7 @@ export function SessionStartField({
   id?: string;
   kind?: "start" | "finish" | "end";
   timeLabel?: string;
+  timeFormat?: TimeFormat;
   value: string;
   onChange: (value: string) => void;
   invalid: boolean;
@@ -79,13 +81,14 @@ export function SessionStartField({
         <Clock size={18} aria-hidden="true" />
         <span>
           {/^\d{2}:\d{2}$/.test(time)
-            ? `${Number(time.slice(0, 2)) % 12 || 12}:${time.slice(3)} ${Number(time.slice(0, 2)) >= 12 ? "PM" : "AM"}`
+            ? formatClockInput(time, timeFormat)
             : "Choose time"}
         </span>
         <ChevronDown size={16} aria-hidden="true" />
       </button>
       {timeAnchor && !disabled && (
         <SessionTimePicker
+          timeFormat={timeFormat}
           label={`Choose ${kind} time`}
           value={time}
           anchor={timeAnchor}

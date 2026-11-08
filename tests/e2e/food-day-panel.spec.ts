@@ -76,10 +76,12 @@ test("Food keeps a shared Calendar day beside its workspace", async ({
   });
   await write("/api/v1/food-preparations", {
     name: "Weekend breakfast",
-    kind: "recipe",
+    kind: "meal",
     ingredients: [{ foodId: porridge.id, quantity: 4 }],
-    yieldServings: 4,
-    instructions: "Warm gently and serve with fresh berries.",
+    recipe: {
+      yieldServings: 4,
+      instructions: "Warm gently and serve with fresh berries.",
+    },
   });
   await page.goto("/food?date=2026-10-23");
   const mobile = info.project.name !== "desktop";

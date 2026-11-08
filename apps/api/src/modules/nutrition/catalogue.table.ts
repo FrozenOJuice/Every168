@@ -1,5 +1,7 @@
 import {
   pgTable,
+  primaryKey,
+  boolean,
   text,
   jsonb,
   uuid,
@@ -8,6 +10,7 @@ import {
   unique,
   check,
 } from "drizzle-orm/pg-core";
+import { user } from "../identity/identity.table.js";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { cataloguePortion } from "@168hours/contracts";
@@ -39,6 +42,8 @@ export const catalogueFoods = pgTable(
     code: text("code").notNull(),
     version: integer("version").default(1).notNull(),
     name: text("name").notNull(),
+    brand: text("brand"),
+    restaurant: text("restaurant"),
     nameFr: text("name_fr").notNull(),
     searchText: text("search_text").notNull(),
     sourceUpdatedAt: text("source_updated_at").notNull(),
@@ -63,5 +68,23 @@ export const catalogueFoods = pgTable(
       "catalogue_basis",
       sql`${t.basisAmount}>0 and ${t.basisUnit} in ('g','ml') and ${t.version}>0`,
     ),
+  ],
+);
+
+export const catalogueFavourites = pgTable(
+  "food_catalogue_favourites",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    catalogueId: uuid("catalogue_id")
+      .notNull()
+      .references(() => catalogueFoods.id, { onDelete: "cascade" }),
+    favourite: boolean("favourite").notNull(),
+    version: integer("version").notNull().default(2),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.catalogueId] }),
+    check("catalogue_favourite_version", sql`${t.version}>1`),
   ],
 );

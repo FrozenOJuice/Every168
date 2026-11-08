@@ -1,4 +1,5 @@
 "use client";
+import { EditorFavourite } from "@/components/ui/editor-heading";
 import { FitnessConfirm } from "./fitness-confirm";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useMe } from "@/features/identity/me";
@@ -94,21 +95,23 @@ function WorkoutBuilder({
   const [notesOpen, setNotesOpen] = useState(!!plan?.notes);
   const [cancelling, setCancelling] = useState(false);
   const [baseline] = useState(() =>
-    JSON.stringify(
-      planInput(plan?.title ?? "", plan?.notes ?? null, planExercises(plan)),
-    ),
+    JSON.stringify({
+      ...planInput(plan?.title ?? "", plan?.notes ?? null, planExercises(plan)),
+      favourite: plan?.favourite ?? false,
+    }),
   );
   const recovery = useWorkoutBuilderRecovery(
     `168hours:workout-builder:${user.id}:${plan?.id ?? "new"}`,
     {
       title: plan?.title ?? "",
       notes: plan?.notes ?? "",
+      favourite: plan?.favourite ?? false,
       exercises: initialExercises,
     },
     baseline,
     plan?.version ?? null,
   );
-  const { title, notes, exercises } = recovery.draft;
+  const { title, notes, exercises, favourite } = recovery.draft;
   const addedParts = addedOccurrence?.split(":").map(Number);
   const addedIndex =
     plan &&
@@ -125,7 +128,7 @@ function WorkoutBuilder({
     setWasRecovered(recovery.recovered);
     if (recovery.recovered) setNotesOpen(!!notes);
   }
-  const input = planInput(title, notes || null, exercises);
+  const input = { ...planInput(title, notes || null, exercises), favourite };
   const dirty = JSON.stringify(input) !== baseline;
   const [validationMode, setValidationMode] = useState<boolean | null>(null);
   const errors =
@@ -230,6 +233,7 @@ function WorkoutBuilder({
   return (
     <div className="fitness-workout-builder">
       <form
+        autoComplete="off"
         ref={formRef}
         className="fitness-builder-form"
         noValidate
@@ -251,28 +255,35 @@ function WorkoutBuilder({
           onBack={() => (dirty ? setCancelling(true) : leave())}
           disabled={busy}
           headerActions={
-            (plan || (recovery.recovered && !recovery.conflict)) && (
-              <TooltipButton
-                type="button"
-                className="icon-button"
-                tooltip="Workout actions"
-                aria-label="Workout actions"
-                aria-haspopup="menu"
-                aria-expanded={!!actionsMenu}
+            <div className="fitness-builder-heading-actions">
+              <EditorFavourite
+                value={favourite}
                 disabled={busy}
-                onClick={(event) => {
-                  const anchor = event.currentTarget;
-                  const rect = anchor.getBoundingClientRect();
-                  setActionsMenu({
-                    anchor,
-                    x: rect.right,
-                    y: rect.bottom + 4,
-                  });
-                }}
-              >
-                <MoreHorizontal size={18} aria-hidden="true" />
-              </TooltipButton>
-            )
+                onChange={(value) => recovery.change({ favourite: value })}
+              />
+              {(plan || (recovery.recovered && !recovery.conflict)) && (
+                <TooltipButton
+                  type="button"
+                  className="icon-button"
+                  tooltip="Workout actions"
+                  aria-label="Workout actions"
+                  aria-haspopup="menu"
+                  aria-expanded={!!actionsMenu}
+                  disabled={busy}
+                  onClick={(event) => {
+                    const anchor = event.currentTarget;
+                    const rect = anchor.getBoundingClientRect();
+                    setActionsMenu({
+                      anchor,
+                      x: rect.right,
+                      y: rect.bottom + 4,
+                    });
+                  }}
+                >
+                  <MoreHorizontal size={18} aria-hidden="true" />
+                </TooltipButton>
+              )}
+            </div>
           }
           notices={
             <>

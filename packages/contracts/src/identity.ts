@@ -6,6 +6,7 @@ export const preferencesInput = z
       .string()
       .max(100)
       .refine(isTimezone, "Choose a valid IANA timezone"),
+    timeFormat: z.enum(["12h", "24h"]).default("24h"),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
     weightUnit: z.enum(["kg", "lb"]),
     durationUnit: z.enum(["min_sec", "s", "min", "h"]).default("min_sec"),

@@ -1,6 +1,11 @@
 "use client";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Star } from "lucide-react";
+import { useScrollbarInset } from "@/lib/use-scrollbar-inset";
+import {
+  EditorHeading,
+  EditorFavourite,
+  EditorBack,
+} from "@/components/ui/editor-heading";
 import {
   exerciseInput,
   exerciseEquipmentOptions,
@@ -37,6 +42,7 @@ export function ExerciseEditor({
 }) {
   const initial = item ?? initialValues;
   const form = useRef<HTMLFormElement>(null);
+  const scrollRef = useScrollbarInset(form);
   const nameInput = useRef<HTMLInputElement>(null);
   const nameId = useId();
   const [name, setName] = useState(initial?.name ?? "");
@@ -122,8 +128,10 @@ export function ExerciseEditor({
   return (
     <>
       <form
-        ref={form}
+        autoComplete="off"
+        ref={scrollRef}
         className="fitness-exercise-editor"
+        tabIndex={save.isPending ? 0 : undefined}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -155,26 +163,29 @@ export function ExerciseEditor({
         }}
       >
         <fieldset
-          className="fitness-exercise-editor-frame"
+          className="fitness-exercise-editor-frame editor-column"
           disabled={save.isPending}
         >
-          <header className="fitness-exercise-detail-heading fitness-exercise-form-heading">
-            <h2>{item ? "Edit exercise" : "Create exercise"}</h2>
-            <button
-              type="button"
-              className="icon-button fitness-draft-favourite"
-              aria-label="Favourite"
-              aria-pressed={favourite}
-              title={favourite ? "Remove from favourites" : "Add to favourites"}
-              onClick={() => setFavourite(!favourite)}
-            >
-              <Star
-                size={18}
-                fill={favourite ? "currentColor" : "none"}
-                aria-hidden="true"
+          <EditorHeading
+            title={item ? "Edit exercise" : "Create exercise"}
+            back={
+              <EditorBack
+                label={
+                  item || initialValues
+                    ? "Back to exercise"
+                    : "Back to Exercises"
+                }
+                onClick={cancel}
+                disabled={save.isPending}
               />
-            </button>
-          </header>
+            }
+          >
+            <EditorFavourite
+              value={favourite}
+              onChange={setFavourite}
+              disabled={save.isPending}
+            />
+          </EditorHeading>
           <div className="fitness-exercise-editor-fields form-stack">
             <label className="field">
               Exercise name
@@ -232,7 +243,7 @@ export function ExerciseEditor({
               />
             </div>
           </div>
-          <footer className="fitness-exercise-editor-footer">
+          <footer className="fitness-exercise-editor-footer creator-footer editor-actions">
             <button
               data-exercise-cancel
               className="button"
@@ -242,11 +253,7 @@ export function ExerciseEditor({
               Cancel
             </button>
             <button className="button primary" type="submit">
-              {save.needsRetry
-                ? "Awaiting confirmation…"
-                : save.isPending
-                  ? "Saving…"
-                  : action}
+              {save.isPending && !save.needsRetry ? "Saving…" : action}
             </button>
           </footer>
         </fieldset>

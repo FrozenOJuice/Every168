@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
-import { ErrorState, Loading } from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { WorkoutReference } from "./workout-reference";
 import { load, distance } from "./progress-shared";
 import type { StrengthMetrics, ExerciseMeasurement } from "@168hours/contracts";
@@ -51,10 +51,10 @@ export function WorkoutComparison({
           ) : q.error ? (
             <ErrorState error={q.error} retry={() => void q.refetch()} />
           ) : !q.data.previous ? (
-            <p className="fitness-comparison-empty muted">
+            <Empty>
               No earlier finished workout with the same exercises and
               measurements yet.
-            </p>
+            </Empty>
           ) : (
             <div className="fitness-comparison-content form-stack">
               <WorkoutReference

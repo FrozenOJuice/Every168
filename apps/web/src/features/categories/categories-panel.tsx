@@ -76,9 +76,7 @@ export function CategoriesPanel() {
       ) : query.error ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : !query.data.length ? (
-        <Empty>
-          Start with Work, Exercise, Learning, or anything that matters to you.
-        </Empty>
+        <Empty>No categories yet.</Empty>
       ) : (
         <ul className="record-list">
           {query.data.map((c) => (

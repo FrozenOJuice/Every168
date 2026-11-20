@@ -19,11 +19,12 @@ import {
   type ContextMenuAction,
 } from "@/components/ui/context-menu";
 import { TooltipButton } from "@/components/ui/tooltip-button";
-import { useTaskForm } from "./tasks-shared";
+import { TaskCompletion, useTaskForm } from "./tasks-shared";
 import type {
   TaskDetail as Detail,
   TaskStateInput,
   TaskTime,
+  Task,
 } from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
@@ -37,10 +38,14 @@ export function TaskDetail({
   date,
   onChanged,
   onClose,
+  inline = false,
+  showHeading = false,
 }: {
+  inline?: boolean;
+  showHeading?: boolean;
   id: string;
   date: string;
-  onChanged: () => void;
+  onChanged: () => void | Promise<unknown>;
   onClose: () => void;
 }) {
   const query = useQuery({
@@ -48,18 +53,25 @@ export function TaskDetail({
     queryFn: () => api.getTask(id),
   });
   if (query.isPending) return <Loading />;
-  if (query.error)
+  if (query.error && !query.data)
     return (
       <ErrorState error={query.error} retry={() => void query.refetch()} />
     );
   return (
-    <Contents
-      key={`${id}:${query.data.task.version}`}
-      data={query.data}
-      date={date}
-      onChanged={onChanged}
-      onClose={onClose}
-    />
+    <>
+      {query.error && (
+        <ErrorState error={query.error} retry={() => void query.refetch()} />
+      )}
+      <Contents
+        key={id}
+        data={query.data!}
+        inline={inline}
+        showHeading={showHeading}
+        date={date}
+        onChanged={onChanged}
+        onClose={onClose}
+      />
+    </>
   );
 }
 type Action =
@@ -74,23 +86,31 @@ function Contents({
   date,
   onChanged,
   onClose,
+  inline,
+  showHeading,
 }: {
+  inline: boolean;
+  showHeading: boolean;
   data: Detail;
   date: string;
-  onChanged: () => void;
+  onChanged: () => void | Promise<unknown>;
   onClose: () => void;
 }) {
   const confirm = useConfirm();
 
   const { task, times, schedules } = data;
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [formTask, setFormTask] = useState<Task | null>(null);
   const [form, setForm] = useState<"schedule" | "time" | null>(null);
   const [editTime, setEditTime] = useState<TaskTime>();
   const {
     preferences: { timezone },
   } = useMe();
   const command = useCommand({
-    mutationFn: async (action: Action, key: string) => {
+    mutationFn: async (
+      { action, snapshot: task }: { action: Action; snapshot: Task },
+      key: string,
+    ) => {
       if (action.type === "subtask")
         return api.saveTask(
           task.id,
@@ -118,26 +138,25 @@ function Contents({
         return api.unscheduleTask(action.id, action.version, key);
       return api.deleteTaskTime(action.id, action.version, key);
     },
-    onSuccess: () => {
-      onChanged();
+    onSuccess: async () => {
+      await onChanged();
       if (commandAction === "delete") onClose();
     },
   });
   const [commandAction, setCommandAction] = useState("");
   const act = (action: Action) => {
     setCommandAction(action.type);
-    command.mutate(action);
+    command.mutate({ action, snapshot: task });
   };
   if (editing)
     return (
-      <div className="stack">
-        <h2>Edit task</h2>
+      <div className="task-inline-editor">
         <TaskEditor
-          task={task}
-          onCancel={() => setEditing(false)}
-          onSaved={() => {
-            onChanged();
-            setEditing(false);
+          task={editing}
+          onCancel={() => setEditing(null)}
+          onSaved={async () => {
+            await onChanged();
+            setEditing(null);
           }}
         />
       </div>
@@ -145,14 +164,14 @@ function Contents({
   if (form)
     return (
       <TaskTimeForm
-        task={task}
+        task={formTask ?? task}
         kind={form}
         time={editTime}
         date={date}
-        onSaved={() => {
+        onSaved={async () => {
+          await onChanged();
           setForm(null);
           setEditTime(undefined);
-          onChanged();
         }}
         onCancel={() => {
           setForm(null);
@@ -163,44 +182,85 @@ function Contents({
   return (
     <div className="stack task-details">
       <TaskActionGuard busy={command.isPending} />
-      <div className="task-detail-heading">
-        <h2>{task.title}</h2>
-        <p className="muted">
-          {
+      {(!inline || showHeading) && (
+        <div className="task-detail-heading">
+          <div className="tasks-row-title">
+            <h2>{task.title}</h2>
+            <TaskCompletion task={task} />
+          </div>
+          <p className="muted">
             {
-              todo: "To do",
-              in_progress: "In progress",
-              done: "Completed",
-              skipped: "Skipped",
-            }[task.status]
-          }{" "}
-          {task.archived ? "· Archived" : ""}
-          {task.inbox ? " · Inbox" : ""}
-        </p>
-      </div>
-      <fieldset disabled={command.isPending} className="task-actions">
+              {
+                todo: "To do",
+                in_progress: "In progress",
+                done: "Completed",
+                skipped: "Skipped",
+              }[task.status]
+            }{" "}
+            {task.archived ? "· Archived" : ""}
+          </p>
+        </div>
+      )}
+      <fieldset
+        disabled={command.isPending}
+        className={inline ? "task-inline-actions" : "task-actions"}
+      >
+        {(!inline || showHeading) && (
+          <button
+            className="button primary"
+            onClick={() =>
+              act({
+                type: "state",
+                input: {
+                  status:
+                    task.status === "done" || task.status === "skipped"
+                      ? "todo"
+                      : "done",
+                },
+              })
+            }
+          >
+            {task.status === "done" || task.status === "skipped"
+              ? "Reopen task"
+              : "Complete task"}
+          </button>
+        )}
         <button
-          className="button primary"
-          onClick={() =>
-            act({
-              type: "state",
-              input: {
-                status:
-                  task.status === "done" || task.status === "skipped"
-                    ? "todo"
-                    : "done",
-              },
-            })
-          }
+          className="button"
+          aria-label="Edit task"
+          onClick={() => setEditing(task)}
         >
-          {task.status === "done" || task.status === "skipped"
-            ? "Reopen task"
-            : "Complete task"}
-        </button>
-        <button className="button" onClick={() => setEditing(true)}>
           <Pencil size={18} aria-hidden="true" />
-          Edit task
+          <span>{inline ? "Edit" : "Edit task"}</span>
         </button>
+        {inline && (
+          <>
+            <button
+              className="button"
+              aria-label="Schedule work"
+              disabled={task.archived}
+              onClick={() => {
+                setFormTask(task);
+                setForm("schedule");
+              }}
+            >
+              <CalendarPlus size={18} aria-hidden="true" />
+              <span>Schedule</span>
+            </button>
+            <button
+              className="button"
+              aria-label="Log actual time"
+              onClick={() => {
+                setFormTask(task);
+                setEditTime(undefined);
+                setForm("time");
+              }}
+            >
+              <Clock3 size={18} aria-hidden="true" />
+              <span>Log time</span>
+            </button>
+          </>
+        )}
         <TaskActions
           disabled={command.isPending}
           actions={[
@@ -222,14 +282,6 @@ function Contents({
                   },
                 ]
               : []),
-            ...(task.inbox
-              ? [
-                  {
-                    label: "Move out of Inbox",
-                    run: () => act({ type: "state", input: { inbox: false } }),
-                  },
-                ]
-              : []),
             ...(task.repeat && !task.advanced
               ? [
                   {
@@ -245,7 +297,6 @@ function Contents({
                   },
                 ]
               : []),
-            { separator: true },
             { label: "Duplicate task", run: () => act({ type: "duplicate" }) },
             {
               label: task.archived ? "Restore task" : "Archive task",
@@ -270,46 +321,37 @@ function Contents({
       <CommandError command={command} />
       {task.notes && <p className="task-notes">{task.notes}</p>}
       <dl className="task-metadata">
-        {task.dueDate && (
+        {(!inline || showHeading) && task.dueDate && (
           <div>
             <dt>Due</dt>
             <dd>{formatDate(task.dueDate)}</dd>
           </div>
         )}
-        {task.plannedDate && (
+        {(!inline || showHeading) && task.plannedDate && (
           <div>
             <dt>Planned day</dt>
             <dd>{formatDate(task.plannedDate)}</dd>
           </div>
         )}
-        {task.priority !== "none" && (
+        {(!inline || showHeading) && task.priority !== "none" && (
           <div>
             <dt>Priority</dt>
             <dd>{task.priority[0]!.toUpperCase() + task.priority.slice(1)}</dd>
           </div>
         )}
-        {task.tags.length > 0 && (
+        {(!inline || showHeading) && task.tags.length > 0 && (
           <div>
             <dt>Tags</dt>
             <dd>{task.tags.join(", ")}</dd>
           </div>
         )}
-        {task.repeat && (
+        {(!inline || showHeading) && task.repeat && (
           <div>
             <dt>Repeat</dt>
             <dd>
               {task.repeat.frequency[0]!.toUpperCase() +
                 task.repeat.frequency.slice(1)}
               {task.repeat.until ? ` through ${task.repeat.until}` : ""}
-            </dd>
-          </div>
-        )}
-        {task.completedAt && (
-          <div>
-            <dt>{task.status === "skipped" ? "Skipped" : "Completed"}</dt>
-            <dd>
-              {formatDate(localDate(task.completedAt, timezone))} ·{" "}
-              {formatTime(task.completedAt, timezone)}
             </dd>
           </div>
         )}
@@ -341,107 +383,129 @@ function Contents({
           </ul>
         </section>
       )}
-      <section className="stack">
-        <div className="row between">
-          <h3>Scheduled work</h3>
-          <button
-            disabled={command.isPending || task.archived}
-            className="button"
-            onClick={() => setForm("schedule")}
-          >
-            <CalendarPlus size={18} aria-hidden="true" />
-            Schedule work
-          </button>
-        </div>
-        {schedules.length === 0 ? (
-          <Empty>No time reserved yet.</Empty>
-        ) : (
-          schedules.map((s) => (
-            <div key={s.id} className="task-time-row">
-              <Link href={`/?date=${localDate(s.startsAt, timezone)}&view=day`}>
-                {formatDate(localDate(s.startsAt, timezone))} ·{" "}
-                {formatTime(s.startsAt, timezone)} –{" "}
-                {formatTime(s.endsAt, timezone)}
-              </Link>
-              <small>{s.title}</small>
+      {(!inline || schedules.length > 0) && (
+        <section className="stack">
+          <div className="row between">
+            <h3>Scheduled work</h3>
+            {!inline && (
               <button
-                disabled={command.isPending}
+                disabled={command.isPending || task.archived}
                 className="button"
-                onClick={async () => {
-                  if (
-                    await confirm(
-                      "Remove this scheduled work block? The task will stay.",
-                    )
-                  )
-                    act({ type: "unschedule", id: s.id, version: s.version });
+                onClick={() => {
+                  setFormTask(task);
+                  setForm("schedule");
                 }}
               >
-                Remove scheduled block
+                <CalendarPlus size={18} aria-hidden="true" />
+                Schedule work
               </button>
-            </div>
-          ))
-        )}
-      </section>
-      <section className="stack">
-        <div className="row between">
-          <h3>Actual time</h3>
-          <button
-            disabled={command.isPending}
-            className="button"
-            onClick={() => setForm("time")}
-          >
-            <Clock3 size={18} aria-hidden="true" />
-            Log actual time
-          </button>
-        </div>
-        {times.length === 0 ? (
-          <Empty>No actual time recorded.</Empty>
-        ) : (
-          times.map((t) => (
-            <div key={t.id} className="task-time-row">
-              <strong>
-                {formatDate(localDate(t.startsAt, timezone))} ·{" "}
-                {formatTime(t.startsAt, timezone)} –{" "}
-                {formatTime(t.endsAt, timezone)}
-              </strong>
-              <span>
-                {Math.round(
-                  (Date.parse(t.endsAt) - Date.parse(t.startsAt)) / 60000,
-                )}{" "}
-                minutes{t.notes ? ` · ${t.notes}` : ""}
-              </span>
-              <div className="row">
+            )}
+          </div>
+          {schedules.length === 0 ? (
+            <Empty>No time reserved yet.</Empty>
+          ) : (
+            schedules.map((s) => (
+              <div key={s.id} className="task-time-row">
+                <Link
+                  href={`/?date=${localDate(s.startsAt, timezone)}&view=day`}
+                >
+                  {formatDate(localDate(s.startsAt, timezone))} ·{" "}
+                  {formatTime(s.startsAt, timezone)} –{" "}
+                  {formatTime(s.endsAt, timezone)}
+                </Link>
+                <small>{s.title}</small>
                 <button
                   disabled={command.isPending}
                   className="button"
-                  onClick={() => {
-                    setEditTime(t);
-                    setForm("time");
-                  }}
-                >
-                  Correct time
-                </button>
-                <button
-                  disabled={command.isPending}
-                  className="button danger"
                   onClick={async () => {
-                    if (await confirm("Delete this actual time record?"))
-                      act({ type: "deleteTime", id: t.id, version: t.version });
+                    if (
+                      await confirm(
+                        "Remove this scheduled work block? The task will stay.",
+                      )
+                    )
+                      act({ type: "unschedule", id: s.id, version: s.version });
                   }}
                 >
-                  Delete time
+                  Remove scheduled block
                 </button>
               </div>
-            </div>
-          ))
-        )}
-      </section>
+            ))
+          )}
+        </section>
+      )}
+      {(!inline || times.length > 0) && (
+        <section className="stack">
+          <div className="row between">
+            <h3>Actual time</h3>
+            {!inline && (
+              <button
+                disabled={command.isPending}
+                className="button"
+                onClick={() => {
+                  setFormTask(task);
+                  setEditTime(undefined);
+                  setForm("time");
+                }}
+              >
+                <Clock3 size={18} aria-hidden="true" />
+                Log actual time
+              </button>
+            )}
+          </div>
+          {times.length === 0 ? (
+            <Empty>No actual time recorded.</Empty>
+          ) : (
+            times.map((t) => (
+              <div key={t.id} className="task-time-row">
+                <strong>
+                  {formatDate(localDate(t.startsAt, timezone))} ·{" "}
+                  {formatTime(t.startsAt, timezone)} –{" "}
+                  {formatTime(t.endsAt, timezone)}
+                </strong>
+                <span>
+                  {Math.round(
+                    (Date.parse(t.endsAt) - Date.parse(t.startsAt)) / 60000,
+                  )}{" "}
+                  minutes{t.notes ? ` · ${t.notes}` : ""}
+                </span>
+                <div className="row">
+                  <button
+                    disabled={command.isPending}
+                    className="button"
+                    onClick={() => {
+                      setFormTask(task);
+                      setEditTime(t);
+                      setForm("time");
+                    }}
+                  >
+                    Correct time
+                  </button>
+                  <button
+                    disabled={command.isPending}
+                    className="button danger"
+                    onClick={async () => {
+                      if (await confirm("Delete this actual time record?"))
+                        act({
+                          type: "deleteTime",
+                          id: t.id,
+                          version: t.version,
+                        });
+                    }}
+                  >
+                    Delete time
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      )}
     </div>
   );
 }
 
 function TaskActionGuard({ busy }: { busy: boolean }) {
-  useTaskForm(false, busy);
+  useTaskForm(false, busy, false);
   return null;
 }
 function TaskActions({

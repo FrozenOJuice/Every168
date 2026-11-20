@@ -99,3 +99,21 @@ it("rejects cycles and oversized work instead of returning an incomplete list", 
     ),
   ).toThrow(/smaller/);
 });
+
+it("does not silently omit a meal whose ingredients have not been entered", () => {
+  expect(() =>
+    groceryIngredients(
+      [{ foodId: "empty", quantity: 1 }],
+      [
+        {
+          id: "empty",
+          name: "Dinner idea",
+          kind: "meal",
+          ingredients: [],
+          yieldServings: 1,
+        },
+      ],
+      () => "item",
+    ),
+  ).toThrow("no foods yet");
+});

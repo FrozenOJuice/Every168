@@ -1,10 +1,19 @@
+import {
+  foodMeasureGrams,
+  scaleAdditionalNutrients,
+  preparationAdditionalNutrients,
+  type AdditionalNutrients,
+} from "@168hours/domain-utils";
 import type { CatalogueFood, Food, FoodEntry } from "@168hours/contracts";
 
 const keys = ["calories", "proteinG", "carbsG", "fatG", "fiberG"] as const;
 type Nutrient = (typeof keys)[number];
-type Nutrition = Record<Nutrient, number | null>;
+type Nutrition = Record<Nutrient, number | null> & {
+  additionalNutrients?: AdditionalNutrients;
+};
 
-/** A display estimate only: the API captures and validates the authoritative snapshot. */
+/** Catalogue quantities use their selected measure; owned/snapshot quantities use basis multipliers.
+ * A display estimate only: the API captures and validates the authoritative snapshot. */
 export function logNutritionPreview({
   quantity,
   portionId,
@@ -20,16 +29,14 @@ export function logNutritionPreview({
   food?: Food;
   catalogue?: CatalogueFood;
   entry?: FoodEntry;
-  quickFood?: Partial<Nutrition>;
+  quickFood?: Partial<Omit<Nutrition, "additionalNutrients">> & {
+    additionalNutrients?: Partial<AdditionalNutrients>;
+  };
 }): Nutrition | null {
   if (!Number.isFinite(quantity) || quantity! <= 0) return null;
   let multiplier = quantity!;
-  if (entry?.catalogueId) multiplier /= entry.servingAmountSnapshot;
-  else if (catalogue) {
-    const grams =
-      portionId === "g"
-        ? 1
-        : catalogue.portions.find((p) => p.id === portionId)?.grams;
+  if (catalogue && !entry) {
+    const grams = foodMeasureGrams(catalogue.portions, portionId ?? "g");
     if (grams === undefined) return null;
     multiplier = (multiplier * grams) / catalogue.servingAmount;
   }
@@ -58,5 +65,21 @@ export function logNutritionPreview({
         ? null
         : value * multiplier;
   }
+  const additional = entry
+    ? entry.additionalNutrientsSnapshot
+    : food?.ingredients.length
+      ? preparationAdditionalNutrients(
+          food.ingredients.map((i, index) => ({
+            ...i,
+            quantity: ingredientQuantities?.[index] ?? i.quantity,
+          })),
+          food.yieldServings,
+        )
+      : (catalogue ?? food ?? quickFood)?.additionalNutrients;
+  if (additional && Object.keys(additional).length)
+    result.additionalNutrients = scaleAdditionalNutrients(
+      additional,
+      multiplier,
+    );
   return result;
 }

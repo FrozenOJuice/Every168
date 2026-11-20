@@ -134,7 +134,7 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
     .getByText("Adjust ingredient amounts for this entry", { exact: true })
     .click();
   await dialog(page)
-    .getByLabel("Servings of Rice pot (1 serving each)", { exact: true })
+    .getByLabel("Amount of Rice pot", { exact: true })
     .fill("1");
   await dialog(page)
     .getByRole("button", { name: "Log food", exact: true })
@@ -173,9 +173,7 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
     fullPage: true,
   });
   await page.getByRole("button", { name: "Copy entry", exact: true }).click();
-  await dialog(page)
-    .getByLabel("Number of servings (1 serving each)", { exact: true })
-    .fill("2");
+  await dialog(page).getByLabel("Amount", { exact: true }).fill("2");
   await dialog(page)
     .getByLabel("Eaten at", { exact: true })
     .fill("2026-10-24T12:00");
@@ -185,9 +183,7 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
   await expect(page).toHaveURL(/date=2026-10-24/);
   await expect(totals).toContainText("700 kcal");
   await page.getByRole("button", { name: "Edit entry", exact: true }).click();
-  await dialog(page)
-    .getByLabel("Number of servings (1 serving each)", { exact: true })
-    .fill("0.5");
+  await dialog(page).getByLabel("Amount", { exact: true }).fill("0.5");
   await dialog(page)
     .getByRole("button", { name: "Save entry", exact: true })
     .click();
@@ -249,7 +245,7 @@ test("quick entries, unknown nutrition, water and weight, history and archive ar
   await expect(page.locator(".food-weight .measurement-total")).toContainText(
     "75 kg",
   );
-  await view(page, "Search past entries");
+  await view(page, "History");
   await page
     .getByLabel("Search recorded foods", { exact: true })
     .fill("Restaurant");

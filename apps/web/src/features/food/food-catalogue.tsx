@@ -1,4 +1,5 @@
 "use client";
+import { FullNutrition } from "./full-nutrition";
 import { Plus } from "lucide-react";
 import { Disclosure } from "@/components/ui/disclosure";
 import { useState } from "react";
@@ -127,6 +128,7 @@ export function FoodCatalogue({
               </div>
             ))}
           </dl>
+          <FullNutrition values={selected} />
           <p className="muted text-small">
             {selected.provider.toUpperCase()} {selected.release} · Food{" "}
             {selected.code}. Amounts can use grams or the available source

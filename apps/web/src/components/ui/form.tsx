@@ -213,6 +213,7 @@ export function Field({
   min,
   max,
   help,
+  placeholder,
   autoComplete = "off",
   required = false,
   onChange,
@@ -227,6 +228,7 @@ export function Field({
   min?: number | string;
   max?: number | string;
   help?: string;
+  placeholder?: string;
   autoComplete?: string;
   required?: boolean;
   onChange?: (value: string) => void;
@@ -307,6 +309,7 @@ export function Field({
         <input
           {...props}
           type={type}
+          placeholder={placeholder}
           step={step}
           min={min}
           max={max}

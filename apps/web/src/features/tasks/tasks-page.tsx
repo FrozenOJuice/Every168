@@ -2,9 +2,11 @@
 import { useConfirm } from "@/components/ui/confirmation-provider";
 
 import Link from "next/link";
-import { features } from "@/lib/release";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { localDate } from "@168hours/domain-utils";
+import { useMe } from "@/features/identity/me";
+import { useCalendarClock } from "@/features/planning/use-calendar-clock";
 import {
   CalendarDays,
   Plus,
@@ -13,6 +15,7 @@ import {
   ArrowUp,
   ArrowDown,
   SlidersHorizontal,
+  ChevronDown,
 } from "lucide-react";
 import {
   useInfiniteQuery,
@@ -21,9 +24,7 @@ import {
 } from "@tanstack/react-query";
 import {
   idSchema,
-  taskInput,
   type Task,
-  type TaskInput,
   type TaskQuery,
   type Project,
 } from "@168hours/contracts";
@@ -35,23 +36,19 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { EditorBack } from "@/components/ui/editor-heading";
 import { Dialog } from "@/components/ui/dialog";
 import { Loading, ErrorState, Empty } from "@/components/ui/feedback";
-import { RoutinesPage } from "@/features/routines/routines-page";
 import { api } from "@/lib/api";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { canNavigateAway, useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { formatDate } from "@/lib/format";
-import { TaskDialog, invalidateTasks } from "./tasks-shared";
-import { TaskEditor } from "./task-editor";
+import {
+  TaskCompletion,
+  TaskDialog,
+  TaskPageFormScope,
+  invalidateTasks,
+} from "./tasks-shared";
 import { TaskDetail } from "./task-detail";
 import { ProjectEditor } from "./project-editor";
-const views = [
-  ["inbox", "Inbox"],
-  ["today", "Today"],
-  ["upcoming", "Upcoming"],
-  ["all", "All tasks"],
-  ["projects", "Projects"],
-  ...(features.routines ? [["routines", "Routines"] as const] : []),
-] as const;
+import { QuickAddTask } from "./quick-add-task";
 export function TasksPage() {
   const confirm = useConfirm();
 
@@ -59,26 +56,66 @@ export function TasksPage() {
     router = useRouter(),
     cache = useQueryClient();
   const { date, selectDate } = useDomainDay();
-  const view =
-    views.find(([key]) => key === params.get("view"))?.[0] ?? "inbox";
+  const {
+    preferences: { timezone },
+  } = useMe();
+  const now = useCalendarClock(new Date().toISOString());
+  const today = localDate(now, timezone);
+  const view = params.get("view") === "projects" ? "projects" : "all";
   const selected = idSchema.safeParse(params.get("task"));
   const taskId = selected.success ? selected.data : null;
   const projectParsed = idSchema.safeParse(params.get("project"));
   const projectId = projectParsed.success ? projectParsed.data : undefined;
   const [dayBusy, setDayBusy] = useState(false);
   const [dayOpen, setDayOpen] = useState(false),
-    [creating, setCreating] = useState(false),
     [projectEditor, setProjectEditor] = useState<
       Omit<Project, "taskCount" | "completedCount"> | "new" | null
     >(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [search, setSearch] = useState(""),
-    [status, setStatus] = useState<TaskQuery["status"]>(
-      params.get("status") === "all" ? "all" : "active",
+  const [search, setSearch] = useState(params.get("q") ?? ""),
+    [statusFilter, setStatus] = useState<TaskQuery["status"]>(
+      (["done", "skipped", "all"] as const).find(
+        (value) => value === params.get("status"),
+      ) ?? "all",
     ),
-    [archived, setArchived] = useState(false),
-    [priority, setPriority] = useState<TaskQuery["priority"]>(),
-    [tag, setTag] = useState("");
+    [archived, setArchived] = useState(params.get("archived") === "true"),
+    [priority, setPriority] = useState<TaskQuery["priority"]>(() => {
+      const value = params.get("priority");
+      return value === "none" ||
+        value === "low" ||
+        value === "medium" ||
+        value === "high"
+        ? value
+        : undefined;
+    }),
+    [tag, setTag] = useState(params.get("tag") ?? "");
+  const [filterProject, setFilterProject] = useState(() => {
+    const parsed = idSchema.safeParse(params.get("filterProject"));
+    return parsed.success ? parsed.data : "";
+  });
+  const [dueFrom, setDueFrom] = useState(params.get("dueFrom") ?? "");
+  const [dueTo, setDueTo] = useState(params.get("dueTo") ?? "");
+  const [sort, setSort] = useState<TaskQuery["sort"]>(() => {
+    const value = params.get("sort");
+    return value === "due" || value === "priority" ? value : "manual";
+  });
+  // Older links and retained development state must not hide a task on completion.
+  const status = statusFilter === "active" ? "all" : (statusFilter ?? "all");
+  const effectiveProject = projectId ?? (filterProject || undefined);
+  const dateError =
+    dueFrom && dueTo && dueTo < dueFrom
+      ? "End date must be on or after start date."
+      : "";
+  const hasFilters = !!(
+    priority !== undefined ||
+    tag ||
+    status !== "all" ||
+    (!projectId && filterProject) ||
+    dueFrom ||
+    dueTo
+  );
+  const activeFilters = hasFilters || archived || sort !== "manual";
+
   const href = (changes: Record<string, string | null>) => {
     const q = new URLSearchParams(params.toString());
     q.set("date", date);
@@ -87,13 +124,13 @@ export function TasksPage() {
       else q.set(k, v);
     return "/tasks?" + q;
   };
-  const changed = () => void invalidateTasks(cache);
+  const changed = () => invalidateTasks(cache);
   const projects = useInfiniteQuery({
     queryKey: ["tasks", "projects"],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.getTaskProjects(pageParam),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
-    enabled: view === "projects",
+    enabled: view === "projects" || filtersOpen,
   });
   const project = useQuery({
     queryKey: ["tasks", "project", projectId],
@@ -101,26 +138,26 @@ export function TasksPage() {
     enabled: !!projectId,
   });
   const query: Omit<TaskQuery, "cursor" | "limit"> = {
-    view: projectId
-      ? "all"
-      : view === "projects" || view === "routines"
-        ? "all"
-        : view,
+    view: "all",
+    sort,
+    dueFrom: dueFrom || undefined,
+    dueTo: dueTo || undefined,
     date,
     q: search,
     status,
     archived: archived ? "true" : "false",
-    projectId,
+    projectId: effectiveProject,
     priority,
     tag: tag || undefined,
   };
+  const { date: _listDate, ...listQuery } = query;
   const tasks = useInfiniteQuery({
-    queryKey: ["tasks", "list", query],
+    queryKey: ["tasks", "list", listQuery],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.getTasks({ ...query, cursor: pageParam, limit: 30 }),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
-    enabled: view !== "routines" && (view !== "projects" || !!projectId),
+    enabled: (view !== "projects" || !!projectId) && !dateError,
   });
   const rows = tasks.data?.pages.flatMap((p) => p.items) ?? [];
   const dayLinks = useQuery({
@@ -151,13 +188,6 @@ export function TasksPage() {
         setDayOpen(false);
         router.push(`/?date=${date}&view=day`);
       }}
-      action={{
-        label: "Add task",
-        onClick: () => {
-          setDayOpen(false);
-          setCreating(true);
-        },
-      }}
     />
   );
   const removeProject = useCommand({
@@ -168,23 +198,54 @@ export function TasksPage() {
       router.push(href({ project: null }));
     },
   });
+  const returnQuery = new URLSearchParams(params.toString());
+  returnQuery.set("date", date);
+  returnQuery.delete("task");
+  returnQuery.set("q", search);
+  returnQuery.set("status", status ?? "all");
+  returnQuery.set("sort", sort);
+  returnQuery.set("archived", String(archived));
+  for (const [key, value] of Object.entries({
+    priority,
+    tag,
+    dueFrom,
+    dueTo,
+    filterProject,
+  })) {
+    if (value) returnQuery.set(key, value);
+    else returnQuery.delete(key);
+  }
+  const createQuery = new URLSearchParams({
+    date,
+    returnTo: `/tasks?${returnQuery}`,
+  });
+  if (effectiveProject) createQuery.set("projectId", effectiveProject);
+  const newTaskAction = (
+    <Link className="button primary" href={`/tasks/new?${createQuery}`}>
+      <Plus size={18} aria-hidden="true" /> New task
+    </Link>
+  );
   return (
     <div className="tasks-workspace domain-workspace">
-      <div className="tasks-main domain-main">
+      <div
+        className="tasks-main domain-main"
+        role="region"
+        aria-label="Tasks content"
+        tabIndex={0}
+      >
         <h1 className="sr-only">Tasks</h1>
         <div className="domain-workspace-tools">
           <nav className="domain-nav tasks-nav" aria-label="Tasks views">
             {[
-              ["inbox", "Tasks"],
+              ["all", "Tasks"],
               ["projects", "Projects"],
-              ...(features.routines ? [["routines", "Routines"]] : []),
             ].map(([key, label]) => (
               <Link
                 key={key}
                 aria-current={
                   (
-                    key === "inbox"
-                      ? !["projects", "routines"].includes(view) && !projectId
+                    key === "all"
+                      ? view !== "projects" && !projectId
                       : view === key || (key === "projects" && !!projectId)
                   )
                     ? "page"
@@ -204,28 +265,38 @@ export function TasksPage() {
               <CalendarDays size={18} aria-hidden="true" />
               Day
             </button>
-            <button
-              className="button primary"
-              onClick={() =>
-                view === "projects" && !projectId
-                  ? setProjectEditor("new")
-                  : setCreating(true)
-              }
-            >
-              <Plus size={18} aria-hidden="true" />
-              {view === "projects" && !projectId
-                ? "Create project"
-                : "New task"}
-            </button>
           </div>
         </div>
         <div className="workspace-content tasks-content">
-          {view === "routines" ? (
-            <RoutinesPage embedded />
-          ) : view === "projects" && !projectId ? (
+          {taskId &&
+            !tasks.isPending &&
+            !rows.some((task) => task.id === taskId) && (
+              <section className="task-selected-card">
+                <EditorBack label="Back to tasks" href={href({ task: null })} />
+                <TaskPageFormScope>
+                  <div role="region" aria-label="Task details">
+                    <TaskDetail
+                      id={taskId}
+                      date={date}
+                      inline
+                      showHeading
+                      onChanged={changed}
+                      onClose={() => router.push(href({ task: null }))}
+                    />
+                  </div>
+                </TaskPageFormScope>
+              </section>
+            )}
+          {view === "projects" && !projectId ? (
             <>
               <div className="section-heading">
                 <h2>Projects</h2>
+                <button
+                  className="button primary"
+                  onClick={() => setProjectEditor("new")}
+                >
+                  <Plus size={18} aria-hidden="true" /> Create project
+                </button>
               </div>
               {projects.isPending ? (
                 <Loading />
@@ -284,7 +355,7 @@ export function TasksPage() {
               {projectId ? (
                 project.isPending ? (
                   <Loading />
-                ) : project.error ? (
+                ) : project.error && !project.data ? (
                   <ErrorState
                     error={project.error}
                     retry={() => void project.refetch()}
@@ -297,12 +368,15 @@ export function TasksPage() {
                     />
                     <div className="section-heading">
                       <h2>{project.data.name}</h2>
-                      <button
-                        className="button"
-                        onClick={() => setProjectEditor(project.data)}
-                      >
-                        Edit project
-                      </button>
+                      <div className="action-row">
+                        {newTaskAction}
+                        <button
+                          className="button"
+                          onClick={() => setProjectEditor(project.data)}
+                        >
+                          Edit project
+                        </button>
+                      </div>
                     </div>
                     {project.data.description && (
                       <p className="task-notes">{project.data.description}</p>
@@ -316,41 +390,20 @@ export function TasksPage() {
                   </>
                 )
               ) : (
-                <>
-                  <nav className="tasks-scopes" aria-label="Task lists">
-                    {views
-                      .filter(
-                        ([key]) => !["projects", "routines"].includes(key),
-                      )
-                      .map(([key, label]) => (
-                        <Link
-                          key={key}
-                          className="button"
-                          aria-current={view === key ? "page" : undefined}
-                          href={href({ view: key, project: null, task: null })}
-                        >
-                          {label}
-                        </Link>
-                      ))}
-                  </nav>
-                  <div className="section-heading">
-                    <h2>{views.find(([key]) => key === view)?.[1]}</h2>
-                    {(view === "today" || view === "upcoming") && (
-                      <span className="tasks-date">
-                        {formatDate(date, { month: "short", day: "numeric" })}
-                      </span>
-                    )}
-                  </div>
-                </>
+                <div className="section-heading">
+                  <h2>Tasks</h2>
+                  {newTaskAction}
+                </div>
               )}
-              <QuickCapture
-                initial={{
-                  inbox: view === "inbox",
-                  plannedDate: view === "today" ? date : null,
-                  projectId: projectId ?? null,
-                }}
-                onSaved={changed}
-              />
+              {(!projectId || project.data) && (
+                <QuickAddTask
+                  projectId={effectiveProject}
+                  onOpen={async (id) => {
+                    if (await canNavigateAway())
+                      router.push(href({ task: id }));
+                  }}
+                />
+              )}
               <div className="tasks-search-tools">
                 <SearchField
                   label="Search tasks"
@@ -364,34 +417,101 @@ export function TasksPage() {
                   onClick={() => setFiltersOpen(!filtersOpen)}
                 >
                   <SlidersHorizontal size={18} aria-hidden="true" />
-                  Filters
-                  {priority !== undefined ||
-                  tag ||
-                  status !== "active" ||
-                  archived
-                    ? " •"
-                    : ""}
+                  Filter & sort{activeFilters ? " •" : ""}
                 </button>
               </div>
               <div id="task-filters" hidden={!filtersOpen}>
                 <div className="tasks-filter-grid">
+                  {!projectId && (
+                    <div className="field">
+                      <label htmlFor="tasks-project-filter">Project</label>
+                      <ChoiceSelect
+                        id="tasks-project-filter"
+                        label="Filter by project"
+                        value={filterProject}
+                        options={[
+                          { value: "", label: "All projects" },
+                          ...(projects.data?.pages
+                            .flatMap((p) => p.items)
+                            .map((p) => ({ value: p.id, label: p.name })) ??
+                            []),
+                        ]}
+                        onChange={setFilterProject}
+                        disabled={projects.isPending}
+                      />
+                      {projects.error && (
+                        <ErrorState
+                          error={projects.error}
+                          retry={() => void projects.refetch()}
+                        />
+                      )}
+                      {projects.hasNextPage && (
+                        <button
+                          type="button"
+                          className="button"
+                          disabled={projects.isFetchingNextPage}
+                          onClick={() => void projects.fetchNextPage()}
+                        >
+                          Load more projects
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <div className="field">
-                    <span>Task status</span>
+                    <label htmlFor="tasks-sort">Sort by</label>
                     <ChoiceSelect
-                      label="Task status"
-                      value={status ?? "active"}
+                      id="tasks-sort"
+                      label="Sort tasks"
+                      value={sort}
                       options={[
-                        { value: "active", label: "Active" },
+                        { value: "manual", label: "List order" },
+                        { value: "due", label: "Deadline" },
+                        { value: "priority", label: "Priority" },
+                      ]}
+                      onChange={setSort}
+                    />
+                  </div>
+                  <label className="field">
+                    Deadline from
+                    <input
+                      type="date"
+                      aria-label="Deadline from"
+                      value={dueFrom}
+                      onChange={(e) => setDueFrom(e.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    Deadline through
+                    <input
+                      type="date"
+                      aria-label="Deadline through"
+                      value={dueTo}
+                      aria-invalid={!!dateError}
+                      aria-describedby={
+                        dateError ? "tasks-date-error" : undefined
+                      }
+                      onChange={(e) => setDueTo(e.target.value)}
+                    />
+                  </label>
+
+                  <div className="field">
+                    <label htmlFor="tasks-status-filter">Task status</label>
+                    <ChoiceSelect
+                      id="tasks-status-filter"
+                      label="Task status"
+                      value={status ?? "all"}
+                      options={[
                         { value: "done", label: "Completed" },
                         { value: "skipped", label: "Skipped" },
-                        { value: "all", label: "All statuses" },
+                        { value: "all", label: "All tasks" },
                       ]}
                       onChange={setStatus}
                     />
                   </div>
                   <div className="field">
-                    <span>Priority</span>
+                    <label htmlFor="tasks-priority-filter">Priority</label>
                     <ChoiceSelect
+                      id="tasks-priority-filter"
                       label="Priority filter"
                       value={priority ?? ""}
                       options={[
@@ -417,8 +537,9 @@ export function TasksPage() {
                     />
                   </label>
                   <div className="field">
-                    <span>Collection</span>
+                    <label htmlFor="tasks-collection-filter">Collection</label>
                     <ChoiceSelect
+                      id="tasks-collection-filter"
                       label="Task collection"
                       value={archived ? "archived" : "current"}
                       options={[
@@ -432,41 +553,49 @@ export function TasksPage() {
                 <button
                   className="button"
                   onClick={() => {
-                    setStatus("active");
+                    setStatus("all");
                     setPriority(undefined);
                     setTag("");
                     setArchived(false);
+                    setFilterProject("");
+                    setDueFrom("");
+                    setDueTo("");
+                    setSort("manual");
                   }}
                 >
                   Reset filters
                 </button>
               </div>
-              {tasks.isPending ? (
+              {dateError ? (
+                <p className="error" role="alert" id="tasks-date-error">
+                  {dateError}
+                </p>
+              ) : tasks.isPending ? (
                 <Loading />
-              ) : tasks.error ? (
+              ) : tasks.error && !tasks.data ? (
                 <ErrorState
                   error={tasks.error}
                   retry={() => void tasks.refetch()}
                 />
               ) : (
                 <>
+                  {tasks.error && tasks.data && (
+                    <ErrorState
+                      error={tasks.error}
+                      retry={() => void tasks.refetch()}
+                    />
+                  )}
                   {rows.length === 0 ? (
                     <Empty>
                       {search.trim()
                         ? "No tasks match your search."
-                        : priority !== undefined || tag || status !== "active"
+                        : hasFilters
                           ? "No tasks match your filters."
                           : archived
                             ? "No archived tasks."
                             : projectId
-                              ? "No active tasks in this project."
-                              : view === "today"
-                                ? "No active tasks for this day."
-                                : view === "upcoming"
-                                  ? "No upcoming tasks."
-                                  : view === "inbox"
-                                    ? "Your inbox is empty."
-                                    : "No active tasks."}
+                              ? "No tasks in this project."
+                              : "No tasks yet."}
                     </Empty>
                   ) : projectId && project.data ? (
                     <>
@@ -483,9 +612,12 @@ export function TasksPage() {
                             <h3>{section?.title ?? "Tasks"}</h3>
                             <TaskList
                               tasks={items}
-                              date={date}
-                              ordered
+                              date={today}
+                              showProject={false}
+                              ordered={sort === "manual"}
                               href={(id) => href({ task: id })}
+                              expandedId={taskId}
+                              planningDate={date}
                               onChanged={changed}
                             />
                           </section>
@@ -495,8 +627,10 @@ export function TasksPage() {
                   ) : (
                     <TaskList
                       tasks={rows}
-                      date={date}
+                      date={today}
                       href={(id) => href({ task: id })}
+                      expandedId={taskId}
+                      planningDate={date}
                       onChanged={changed}
                     />
                   )}
@@ -550,35 +684,6 @@ export function TasksPage() {
           {panel}
         </Dialog>
       )}
-      {creating && (
-        <TaskDialog title="Create task" onClose={() => setCreating(false)}>
-          <TaskEditor
-            onCancel={() => setCreating(false)}
-            initial={{
-              inbox: view === "inbox",
-              plannedDate: view === "today" ? date : null,
-              projectId: projectId ?? null,
-            }}
-            onSaved={() => {
-              setCreating(false);
-              changed();
-            }}
-          />
-        </TaskDialog>
-      )}
-      {taskId && (
-        <TaskDialog
-          title="Task details"
-          onClose={() => router.push(href({ task: null }))}
-        >
-          <TaskDetail
-            id={taskId}
-            date={date}
-            onChanged={changed}
-            onClose={() => router.push(href({ task: null }))}
-          />
-        </TaskDialog>
-      )}
       {projectEditor && (
         <TaskDialog
           title={projectEditor === "new" ? "Create project" : "Edit project"}
@@ -597,80 +702,38 @@ export function TasksPage() {
     </div>
   );
 }
-function QuickCapture({
-  initial,
-  onSaved,
-}: {
-  initial: Partial<TaskInput>;
-  onSaved: () => void;
-}) {
-  const [title, setTitle] = useState("");
-  const create = useCommand({
-    mutationFn: (v: TaskInput, key: string) => api.createTask(v, key),
-    onSuccess: () => {
-      setTitle("");
-      onSaved();
-    },
-  });
-  useUnsavedChanges(
-    !!title.trim() || create.isPending,
-    "Your unsaved task capture will be discarded.",
-    create.isPending,
-  );
-  return (
-    <form
-      autoComplete="off"
-      className="tasks-capture"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const parsed = taskInput.safeParse({ title, ...initial });
-        if (parsed.success) create.mutate(parsed.data);
-      }}
-    >
-      <label htmlFor="capture-task" className="sr-only">
-        Quick task title
-      </label>
-      <input
-        id="capture-task"
-        value={title}
-        maxLength={160}
-        required
-        placeholder="What needs doing?"
-        disabled={create.isPending}
-        onChange={(e) => setTitle(e.target.value)}
-      />
-      <button
-        className="button primary"
-        disabled={create.isPending || !title.trim()}
-      >
-        {create.isPending ? "Adding…" : "Add task"}
-      </button>
-      <CommandError command={create} />
-    </form>
-  );
-}
 function TaskList({
   tasks,
   date,
   href,
+  expandedId,
+  planningDate,
   onChanged,
   ordered = false,
+  showProject = true,
 }: {
   tasks: Task[];
   date: string;
-  href: (id: string) => string;
+  planningDate: string;
+  expandedId: string | null;
+  href: (id: string | null) => string;
   onChanged: () => void;
   ordered?: boolean;
+  showProject?: boolean;
 }) {
   return (
     <ul className="tasks-list">
-      {tasks.map((t) => (
+      {tasks.map((task) => (
         <TaskRow
-          key={`${t.id}:${t.version}`}
-          task={t}
+          key={task.id}
+          task={task}
           date={date}
-          href={href(t.id)}
+          planningDate={planningDate}
+          expanded={expandedId === task.id}
+          href={href(expandedId === task.id ? null : task.id)}
+          closeHref={href(null)}
           ordered={ordered}
+          showProject={showProject}
           onChanged={onChanged}
         />
       ))}
@@ -680,93 +743,171 @@ function TaskList({
 function TaskRow({
   task: t,
   date,
+  planningDate,
   href,
+  closeHref,
+  expanded,
   ordered,
+  showProject,
   onChanged,
 }: {
   task: Task;
   date: string;
+  planningDate: string;
   href: string;
+  closeHref: string;
+  expanded: boolean;
   ordered: boolean;
+  showProject: boolean;
   onChanged: () => void;
 }) {
+  const router = useRouter();
+  const [detailState, setDetailState] = useState({
+    dirty: false,
+    busy: false,
+    editing: false,
+  });
   const command = useCommand({
-    mutationFn: (direction: "up" | "down" | "complete", key: string) =>
-      direction === "complete"
-        ? api.changeTask(
-            t.id,
-            { status: t.status === "done" ? "todo" : "done" },
-            t.version,
-            key,
-          )
-        : api.moveTask(t.id, direction, t.version, key),
+    mutationFn: (
+      value: { version: number } & (
+        | { type: "state"; status: "todo" | "done" }
+        | { type: "move"; direction: "up" | "down" }
+      ),
+      key: string,
+    ) =>
+      value.type === "state"
+        ? api.changeTask(t.id, { status: value.status }, value.version, key)
+        : api.moveTask(t.id, value.direction, value.version, key),
     onSuccess: onChanged,
   });
+  useUnsavedChanges(
+    command.isPending,
+    "Confirm this task change before leaving.",
+    command.isPending,
+  );
+  const locked =
+    command.isPending ||
+    detailState.busy ||
+    detailState.dirty ||
+    detailState.editing;
   return (
-    <li className="tasks-row" data-completed={t.status === "done"}>
-      <button
-        className="icon-button task-complete"
-        aria-label={`${t.status === "done" ? "Reopen" : "Complete"} ${t.title}`}
-        disabled={command.isPending}
-        onClick={() => command.mutate("complete")}
-      >
-        {t.status === "done" ? (
-          <CircleCheck size={20} aria-hidden="true" />
-        ) : (
-          <Circle size={20} aria-hidden="true" />
-        )}
-      </button>
-      <Link href={href} className="tasks-row-content">
-        <strong>{t.title}</strong>
-        <span className="tasks-row-meta">
-          {[
-            t.status === "in_progress"
-              ? "In progress"
-              : t.status === "skipped"
-                ? "Skipped"
-                : t.status === "done"
-                  ? "Completed"
+    <li
+      className="tasks-row"
+      data-completed={t.status === "done"}
+      data-expanded={expanded}
+    >
+      <div className="tasks-row-heading">
+        <button
+          type="button"
+          className="icon-button task-complete"
+          aria-label={`${t.status === "done" ? "Reopen" : "Complete"} ${t.title}`}
+          aria-pressed={t.status === "done"}
+          disabled={locked}
+          onClick={() =>
+            command.mutate({
+              type: "state",
+              status: t.status === "done" ? "todo" : "done",
+              version: t.version,
+            })
+          }
+        >
+          {t.status === "done" ? (
+            <CircleCheck size={20} aria-hidden="true" />
+          ) : (
+            <Circle size={20} aria-hidden="true" />
+          )}
+        </button>
+        <Link
+          href={href}
+          className="tasks-row-content"
+          aria-expanded={expanded}
+          aria-controls={`task-details-${t.id}`}
+          aria-disabled={command.isPending || detailState.busy || undefined}
+        >
+          <span className="tasks-row-summary">
+            <span className="tasks-row-title">
+              <strong>{t.title}</strong>
+              <TaskCompletion task={t} />
+            </span>
+            <span className="tasks-row-meta">
+              {[
+                showProject ? t.projectName : null,
+                t.status === "in_progress"
+                  ? "In progress"
+                  : t.status === "skipped"
+                    ? "Skipped"
+                    : null,
+                t.dueDate
+                  ? `${t.dueDate < date && !["done", "skipped"].includes(t.status) ? "Overdue · " : ""}Due ${formatDate(t.dueDate)}`
                   : null,
-            t.dueDate
-              ? `${t.dueDate < date && !["done", "skipped"].includes(t.status) ? "Overdue · " : ""}Due ${formatDate(t.dueDate)}`
-              : null,
-            t.plannedDate ? `Planned ${formatDate(t.plannedDate)}` : null,
-            t.priority !== "none"
-              ? `${t.priority[0]!.toUpperCase() + t.priority.slice(1)} priority`
-              : null,
-            t.subtasks.length
-              ? `${t.subtasks.filter((s) => s.completed).length}/${t.subtasks.length} subtasks`
-              : null,
-            t.repeat ? `Repeats ${t.repeat.frequency}` : null,
-            ...t.tags.map((tag) => `#${tag}`),
-          ]
-            .filter(Boolean)
-            .map((label, i) => (
-              <span key={i}>{label}</span>
+                t.plannedDate ? `Planned ${formatDate(t.plannedDate)}` : null,
+                t.priority !== "none"
+                  ? `${t.priority[0]!.toUpperCase() + t.priority.slice(1)} priority`
+                  : null,
+                t.subtasks.length
+                  ? `${t.subtasks.filter((s) => s.completed).length}/${t.subtasks.length} subtasks`
+                  : null,
+                t.repeat ? `Repeats ${t.repeat.frequency}` : null,
+                ...t.tags.map((tag) => `#${tag}`),
+              ]
+                .filter(Boolean)
+                .map((label, i) => (
+                  <span key={i}>{label}</span>
+                ))}
+            </span>
+          </span>
+          <ChevronDown
+            size={18}
+            aria-hidden="true"
+            className="task-expand-icon"
+          />
+        </Link>
+        {ordered && (
+          <div className="task-order-actions">
+            {(["up", "down"] as const).map((direction) => (
+              <button
+                key={direction}
+                type="button"
+                className="icon-button"
+                aria-label={`Move ${t.title} ${direction}`}
+                disabled={locked}
+                onClick={() =>
+                  command.mutate({
+                    type: "move",
+                    direction,
+                    version: t.version,
+                  })
+                }
+              >
+                {direction === "up" ? (
+                  <ArrowUp size={18} aria-hidden="true" />
+                ) : (
+                  <ArrowDown size={18} aria-hidden="true" />
+                )}
+              </button>
             ))}
-        </span>
-      </Link>
-      {ordered && (
-        <div>
-          <button
-            disabled={command.isPending}
-            className="icon-button"
-            aria-label={`Move ${t.title} up`}
-            onClick={() => command.mutate("up")}
-          >
-            <ArrowUp size={18} aria-hidden="true" />
-          </button>
-          <button
-            disabled={command.isPending}
-            className="icon-button"
-            aria-label={`Move ${t.title} down`}
-            onClick={() => command.mutate("down")}
-          >
-            <ArrowDown size={18} aria-hidden="true" />
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
       <CommandError command={command} />
+      {expanded && (
+        <TaskPageFormScope onState={setDetailState}>
+          <div
+            id={`task-details-${t.id}`}
+            className="task-expanded-body"
+            role="region"
+            aria-label="Task details"
+          >
+            <TaskDetail
+              id={t.id}
+              date={planningDate}
+              inline
+              onChanged={onChanged}
+              onClose={() => router.push(closeHref)}
+            />
+          </div>
+        </TaskPageFormScope>
+      )}
     </li>
   );
 }

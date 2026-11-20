@@ -287,7 +287,6 @@ export function tasksService(
               status: "todo",
               archived: false,
               completedAt: null,
-              inbox: false,
               repeatTemplate: {
                 ...template,
                 plannedDate: shiftTaskDate(
@@ -341,7 +340,6 @@ export function tasksService(
           ...fields(old),
           title: old.title.slice(0, 153) + " (copy)",
           repeat: null,
-          inbox: true,
           subtasks: old.subtasks.map((s) => ({
             ...s,
             id: randomUUID(),
@@ -469,7 +467,8 @@ export function tasksService(
         ctx,
       );
       const link = await repo.createSchedule(u, id, block.id, ctx);
-      await repo.update(u, id, { inbox: false }, version, ctx);
+      // Reservations advance the task revision just like other task changes.
+      await repo.update(u, id, {}, version, ctx);
       return { ...link, block };
     },
     async unschedule(

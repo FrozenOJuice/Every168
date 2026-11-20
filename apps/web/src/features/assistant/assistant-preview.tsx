@@ -48,7 +48,11 @@ const modalHost = () =>
   ).at(-1) ?? null;
 const noHost = () => null;
 
-export function AssistantNavigationLink() {
+export function AssistantNavigationLink({
+  onNavigate,
+}: {
+  onNavigate?: () => void;
+}) {
   const assistant = useAssistant();
   const path = usePathname();
   return (
@@ -58,6 +62,7 @@ export function AssistantNavigationLink() {
       onNavigate={() => {
         assistant.prepare();
         assistant.closePopup();
+        onNavigate?.();
       }}
     >
       <MessageSquare size={20} strokeWidth={1.7} aria-hidden="true" />

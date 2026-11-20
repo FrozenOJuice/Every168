@@ -1,5 +1,9 @@
 "use client";
 import {
+  workspaceScrollTop,
+  scrollWorkspaceTo,
+} from "@/features/workspace/workspace-scroll";
+import {
   useLayoutEffect,
   useRef,
   useState,
@@ -192,7 +196,7 @@ export function ExerciseLibrary({
       });
       if (grid.current) grid.current.scrollTop = gridScroll.current;
       if (window.matchMedia("(max-width: 1000px)").matches)
-        window.scrollTo(0, pageScroll.current);
+        scrollWorkspaceTo(pageScroll.current);
     });
   };
   const clearFilters = () => {
@@ -205,7 +209,7 @@ export function ExerciseLibrary({
   const captureScroll = () => {
     if (grid.current?.getClientRects().length)
       gridScroll.current = grid.current.scrollTop;
-    pageScroll.current = window.scrollY;
+    pageScroll.current = workspaceScrollTop();
   };
   const [lastContext, setLastContext] = useState(resetKey);
   const [lastFilterContext, setLastFilterContext] = useState(filterContext);
@@ -308,7 +312,7 @@ export function ExerciseLibrary({
             );
       target?.focus({ preventScroll: true });
       if (window.matchMedia("(max-width: 1000px)").matches)
-        window.scrollTo(0, pageScroll.current);
+        scrollWorkspaceTo(pageScroll.current);
     });
   };
   const editor =
@@ -427,7 +431,7 @@ export function ExerciseLibrary({
   useLayoutEffect(() => {
     if (view !== "library" || !returnToLibrary.current) return;
     const frame = requestAnimationFrame(() => {
-      window.scrollTo({ top: pageScroll.current });
+      scrollWorkspaceTo(pageScroll.current);
       const target = Array.from(
         root.current?.querySelectorAll<HTMLButtonElement>(
           ".fitness-library-card",

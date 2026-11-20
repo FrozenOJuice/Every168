@@ -40,22 +40,22 @@ test("Food controls retain keyboard access, favourites and nutrition while shari
     "currentColor",
   );
   const serving = editor.getByRole("button", {
-    name: "Serving unit",
+    name: "Measure",
     exact: true,
   });
   await expect(editor.locator("select, input[type=checkbox]")).toHaveCount(0);
   await serving.focus();
   await serving.press("ArrowDown");
-  const menu = page.getByRole("menu", { name: "Serving unit", exact: true });
+  const menu = page.getByRole("menu", { name: "Measure", exact: true });
   await expect(menu).toBeVisible();
   await menu
-    .getByRole("menuitemradio", { name: "g", exact: true })
+    .getByRole("menuitemradio", { name: "Grams", exact: true })
     .press("End");
   await page.keyboard.press("Enter");
   await expect(serving).toBeFocused();
-  await expect(serving).toHaveText("serving");
+  await expect(serving).toHaveText("Items");
   expect((await serving.boundingBox())!.height).toBe(44);
-  await editor.getByLabel("Serving amount", { exact: true }).fill("1");
+  await editor.getByLabel("Amount", { exact: true }).fill("1");
   await editor.getByLabel("Calories (kcal)", { exact: true }).fill("350");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.screenshot({
@@ -99,17 +99,23 @@ test("Food controls retain keyboard access, favourites and nutrition while shari
   await expect(
     card.getByRole("button", { name: `Favourite ${name}`, exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  const disclosure = card.locator("summary");
-  expect((await disclosure.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await disclosure.focus();
-  await disclosure.press("Enter");
-  await expect(card.locator("details")).toHaveAttribute("open", "");
-  await expect(card.locator(".food-nutrients")).toContainText("ProteinUnknown");
-  const logAction = await card
+  await expect(card.locator("summary")).toHaveCount(0);
+  await expect(card.getByRole("button")).toHaveCount(1);
+  await card.getByRole("link", { name, exact: true }).click();
+  const details = page.getByRole("region", {
+    name: "Meal details",
+    exact: true,
+  });
+  await expect(
+    details.getByRole("region", { name: "Meal nutrition" }),
+  ).toContainText("ProteinUnknown");
+  const logAction = await details
     .getByRole("button", { name: "Log meal", exact: true })
     .boundingBox();
-  const actionRow = await card.locator(".food-card-actions").boundingBox();
-  expect(logAction!.width).toBeCloseTo(actionRow!.width, 0);
+  const scheduleAction = await details
+    .getByRole("button", { name: "Schedule meal", exact: true })
+    .boundingBox();
+  expect(logAction!.width).toBeCloseTo(scheduleAction!.width, 0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(
     await page.evaluate(

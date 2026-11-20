@@ -19,7 +19,6 @@ export const taskInput = z
   .object({
     title: titleSchema.min(1, "Enter a task title."),
     notes: notesSchema,
-    inbox: z.boolean().default(true),
     projectId: idSchema.nullable().default(null),
     sectionId: idSchema.nullable().default(null),
     dueDate: dateSchema.nullable().default(null),
@@ -46,6 +45,7 @@ export const taskInput = z
   })
   .strict();
 export const taskSchema = recordSchema.extend(taskInput.shape).extend({
+  projectName: titleSchema.nullable().optional(),
   status: z.enum(["todo", "in_progress", "done", "skipped"]),
   archived: z.boolean(),
   completedAt: instantSchema.nullable(),
@@ -75,21 +75,28 @@ export const projectInput = z
 export const projectSchema = recordSchema
   .extend(projectInput.shape)
   .extend({ taskCount: z.number(), completedCount: z.number() });
-export const tasksQuery = pageQuerySchema.extend({
-  view: z.enum(["inbox", "today", "upcoming", "all"]).default("inbox"),
-  date: dateSchema,
-  q: z.string().trim().max(160).default(""),
-  status: z.enum(["active", "done", "skipped", "all"]).default("active"),
-  archived: z.enum(["false", "true"]).default("false"),
-  projectId: idSchema.optional(),
-  priority: z.enum(["none", "low", "medium", "high"]).optional(),
-  tag: z.string().max(40).optional(),
-});
+export const tasksQuery = pageQuerySchema
+  .extend({
+    view: z.enum(["all", "today", "upcoming"]).default("all"),
+    sort: z.enum(["manual", "due", "priority"]).default("manual"),
+    dueFrom: dateSchema.optional(),
+    dueTo: dateSchema.optional(),
+    date: dateSchema,
+    q: z.string().trim().max(160).default(""),
+    status: z.enum(["active", "done", "skipped", "all"]).default("active"),
+    archived: z.enum(["false", "true"]).default("false"),
+    projectId: idSchema.optional(),
+    priority: z.enum(["none", "low", "medium", "high"]).optional(),
+    tag: z.string().max(40).optional(),
+  })
+  .refine((q) => !q.dueFrom || !q.dueTo || q.dueTo >= q.dueFrom, {
+    path: ["dueTo"],
+    message: "End date must be on or after start date.",
+  });
 export const taskStateInput = z
   .object({
     status: z.enum(["todo", "in_progress", "done", "skipped"]).optional(),
     archived: z.boolean().optional(),
-    inbox: z.boolean().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "Choose a change.");

@@ -47,7 +47,7 @@ export function GoalCard({
           </small>
         )}
       </div>
-      <h3>{goal.title}</h3>
+      <h2>{goal.title}</h2>
       {goal.description && (
         <p className="muted text-small">{goal.description}</p>
       )}

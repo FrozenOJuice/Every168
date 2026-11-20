@@ -155,9 +155,9 @@ test("Fitness and Food navigation stays usable while scrolling on desktop and na
       });
     }
     if (name === "Food navigation") {
-      await foodView(page, "Search past entries");
+      await foodView(page, "History");
       await expect(
-        page.getByRole("heading", { name: "Search past entries", exact: true }),
+        page.getByRole("heading", { name: "History", exact: true }),
       ).toBeVisible();
       await expect(
         nav.getByRole("link", { name: "Today", exact: true }),

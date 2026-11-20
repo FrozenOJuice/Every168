@@ -444,6 +444,7 @@ export function PlannedMeals({
   const [editing, setEditing] = useState<{
     plan: MealPlan;
     logging: boolean;
+    copy?: boolean;
   } | null>(null);
   const q = useQuery({
     queryKey: ["food", "plans", date, timezone],
@@ -504,6 +505,15 @@ export function PlannedMeals({
                 <button
                   className="button"
                   disabled={pending || remove.isPending}
+                  onClick={() =>
+                    setEditing({ plan, logging: false, copy: true })
+                  }
+                >
+                  Copy meal
+                </button>
+                <button
+                  className="button"
+                  disabled={pending || remove.isPending}
                   onClick={async () => {
                     if (plan.seriesId) {
                       setRemoving(plan);
@@ -529,7 +539,13 @@ export function PlannedMeals({
       )}
       {editing && (
         <FoodDialog
-          title={editing.logging ? "Log planned meal" : "Reschedule meal"}
+          title={
+            editing.logging
+              ? "Log planned meal"
+              : editing.copy
+                ? "Copy planned meal"
+                : "Reschedule meal"
+          }
           onClose={() => setEditing(null)}
         >
           {editing.logging ? (
@@ -544,6 +560,7 @@ export function PlannedMeals({
           ) : (
             <MealPlanForm
               plan={editing.plan}
+              copy={editing.copy}
               date={date}
               onSaved={(at) => {
                 setEditing(null);

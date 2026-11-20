@@ -1,8 +1,13 @@
-import { AppError, found } from "../../shared/errors/app-error.js";
+import {
+  foodMeasureGrams,
+  type AdditionalNutrients,
+} from "@168hours/domain-utils";
+import { AppError } from "../../shared/errors/app-error.js";
 import type { NutritionTotals } from "@168hours/contracts";
 import { mealType } from "@168hours/contracts";
 type Snapshot = {
   quantity: number;
+  additionalNutrientsSnapshot?: AdditionalNutrients;
   caloriesSnapshot: number | null;
   proteinGSnapshot: number | null;
   carbsGSnapshot: number | null;
@@ -10,7 +15,9 @@ type Snapshot = {
   fiberGSnapshot: number | null;
 };
 export function nutritionTotals(entries: Snapshot[]): NutritionTotals {
-  function total(key: Exclude<keyof Snapshot, "quantity">) {
+  function total(
+    key: Exclude<keyof Snapshot, "quantity" | "additionalNutrientsSnapshot">,
+  ) {
     const known = entries.filter((e) => e[key] !== null);
     return {
       value: known.length
@@ -19,7 +26,39 @@ export function nutritionTotals(entries: Snapshot[]): NutritionTotals {
       unknownCount: entries.length - known.length,
     };
   }
+  const additional = [
+    ...new Set(
+      entries.flatMap((e) => Object.keys(e.additionalNutrientsSnapshot ?? {})),
+    ),
+  ];
+  const additionalNutrients = Object.fromEntries(
+    additional.map((key) => {
+      const known = entries.filter(
+        (e) =>
+          e.additionalNutrientsSnapshot?.[key as keyof AdditionalNutrients] !=
+          null,
+      );
+      return [
+        key,
+        {
+          value: known.length
+            ? known.reduce(
+                (sum, e) =>
+                  sum +
+                  e.additionalNutrientsSnapshot![
+                    key as keyof AdditionalNutrients
+                  ]! *
+                    e.quantity,
+                0,
+              )
+            : null,
+          unknownCount: entries.length - known.length,
+        },
+      ];
+    }),
+  );
   return {
+    ...(additional.length ? { additionalNutrients } : {}),
     calories: total("caloriesSnapshot"),
     proteinG: total("proteinGSnapshot"),
     carbsG: total("carbsGSnapshot"),
@@ -41,26 +80,7 @@ export function mealSummaries(entries: (Snapshot & { mealType: string })[]) {
   });
 }
 
-/** Unknown ingredients make that nutrient unknown for the preparation, never understated. */
-export function preparationNutrients(
-  ingredients: import("@168hours/contracts").IngredientSnapshot[],
-  yieldServings: number,
-) {
-  const total = (
-    key: "calories" | "proteinG" | "carbsG" | "fatG" | "fiberG",
-  ) =>
-    ingredients.some((i) => i[key] === null)
-      ? null
-      : ingredients.reduce((sum, i) => sum + i[key]! * i.quantity, 0) /
-        yieldServings;
-  return {
-    calories: total("calories"),
-    proteinG: total("proteinG"),
-    carbsG: total("carbsG"),
-    fatG: total("fatG"),
-    fiberG: total("fiberG"),
-  };
-}
+export { preparationNutrients } from "@168hours/domain-utils";
 
 /** Convert only documented gram weights; the result is a multiplier of the captured basis. */
 export function catalogueQuantity(
@@ -79,10 +99,13 @@ export function catalogueQuantity(
         "BUSINESS_RULE",
         "This food does not support gram portions.",
       );
-    const grams =
-      portionId === "g"
-        ? 1
-        : found(food.portions.find((p) => p.id === portionId)).grams;
+    const grams = foodMeasureGrams(food.portions, portionId);
+    if (grams === undefined)
+      throw new AppError(
+        422,
+        "BUSINESS_RULE",
+        "Choose an available food measure.",
+      );
     result = (amount * grams) / food.servingAmount;
   }
   if (!Number.isFinite(result) || result <= 0 || result > 1000)

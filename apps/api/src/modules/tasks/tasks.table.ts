@@ -48,7 +48,6 @@ export const tasks = pgTable(
     ...ownedColumns(),
     title: text("title").notNull(),
     notes: text("notes"),
-    inbox: boolean("inbox").notNull().default(true),
     projectId: uuid("project_id"),
     sectionId: uuid("section_id"),
     dueDate: date("due_date"),

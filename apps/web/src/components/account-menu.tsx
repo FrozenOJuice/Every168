@@ -2,6 +2,8 @@
 import { clearCalendarWrites } from "@/features/planning/calendar-write-recovery";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { features } from "@/lib/release";
+import { AssistantNavigationLink } from "@/features/assistant/assistant-preview";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronUp, LogOut, Settings } from "lucide-react";
 import type { Me } from "@168hours/contracts";
@@ -81,6 +83,9 @@ export function AccountMenu({ user }: { user: Me["user"] }) {
           <Link href="/admin" onClick={() => setOpen(false)}>
             Admin
           </Link>
+        )}
+        {features.assistant && (
+          <AssistantNavigationLink onNavigate={() => setOpen(false)} />
         )}
         <Link href="/settings" onClick={() => setOpen(false)}>
           <Settings size={18} aria-hidden="true" />

@@ -1,3 +1,4 @@
+import { GroceryBlockAction } from "@/features/food/calendar-grocery-action";
 import { useCalendarTime } from "./use-calendar-time";
 import { features } from "@/lib/release";
 import { useConfirm } from "@/components/ui/confirmation-provider";
@@ -255,6 +256,9 @@ export function CalendarEditor({
           {timedPlan && (
             <fieldset className="calendar-event-source-actions" disabled={busy}>
               <ScheduledWorkoutAction blockId={timedPlan.id} disabled={busy} />
+              {features.food && (
+                <GroceryBlockAction blockId={timedPlan.id} disabled={busy} />
+              )}
               {features.tasks && (
                 <TaskBlockAction blockId={timedPlan.id} disabled={busy} />
               )}

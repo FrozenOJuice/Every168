@@ -1,4 +1,8 @@
 "use client";
+import { useState } from "react";
+import { useFormContext } from "react-hook-form";
+import { Disclosure } from "@/components/ui/disclosure";
+import { NutritionLabelEditor } from "./nutrition-label-editor";
 import { useFoodWritePending } from "./food-write-provider";
 import { useWatch } from "react-hook-form";
 import { ChoiceSelectField } from "@/components/ui/choice-select";
@@ -11,53 +15,89 @@ import { useQueryClient } from "@tanstack/react-query";
 import { foodInput, type Food } from "@168hours/contracts";
 import { Field, Form, Submit, useZodForm } from "@/components/ui/form";
 import { foodApi as api } from "./food-write-recovery";
-import { invalidateFood, nutrients, useFoodDirty } from "./food-shared";
-export function FoodFields({ prefix = "" }: { prefix?: string }) {
+import { invalidateFood, useFoodDirty } from "./food-shared";
+export function FoodFields({
+  prefix = "",
+  headingLevel = 3,
+  allowServing = false,
+  onAmountChange,
+}: {
+  prefix?: string;
+  headingLevel?: 3 | 4;
+  allowServing?: boolean;
+  onAmountChange?: (value: string) => void;
+}) {
+  const form = useFormContext();
+  const [detailsOpen] = useState(
+    () =>
+      !!(
+        form.getValues(prefix + "brand") ||
+        form.getValues(prefix + "restaurant")
+      ),
+  );
+  const amount = useWatch({ name: prefix + "servingAmount" });
+  const measure = useWatch({ name: prefix + "servingUnit" });
+  const Heading = headingLevel === 4 ? "h4" : "h3";
+  const unit =
+    measure === "item"
+      ? amount === 1
+        ? "item"
+        : "items"
+      : measure === "serving"
+        ? amount === 1
+          ? "serving"
+          : "servings"
+        : measure;
+  const basis =
+    Number.isFinite(amount) && amount > 0 ? `${amount} ${unit}` : "your amount";
   return (
     <>
-      <Field name={prefix + "name"} label="Food name" required />
-      <div className="food-form-grid">
-        <Field name={prefix + "brand"} label="Brand (optional)" optional />
-        <Field
-          name={prefix + "restaurant"}
-          label="Restaurant (optional)"
-          optional
-        />
-      </div>
-      <div className="food-form-grid">
-        <Field
-          name={prefix + "servingAmount"}
-          label="Serving amount"
-          type="number"
-          min="0.001"
-          step="any"
-        />
-        <ChoiceSelectField
-          name={prefix + "servingUnit"}
-          label="Serving unit"
-          options={["g", "ml", "item", "serving"].map((value) => ({
-            value,
-            label: value,
-          }))}
-        />
-      </div>
-      <p className="muted">
-        Nutrition per serving. Leave anything you don’t know blank.
-      </p>
-      <div className="food-form-grid">
-        {nutrients.map(([key, label, unit]) => (
+      <section className="form-stack" aria-label="Food information">
+        <Field name={prefix + "name"} label="Food name" required />
+        <Disclosure label="Food details (optional)" open={detailsOpen}>
+          <div className="food-form-grid">
+            <Field name={prefix + "brand"} label="Brand (optional)" optional />
+            <Field
+              name={prefix + "restaurant"}
+              label="Restaurant (optional)"
+              optional
+            />
+          </div>
+        </Disclosure>
+      </section>
+      <section className="food-meal-section" aria-label="Nutrition definition">
+        <div className="food-meal-section-heading">
+          <Heading>Nutrition</Heading>
+          <span className="muted">For {basis}</span>
+        </div>
+        <div className="food-amount-controls">
           <Field
-            key={key}
-            name={prefix + key}
-            label={`${label} (${unit})`}
+            name={prefix + "servingAmount"}
+            label={prefix ? "Nutrition amount" : "Amount"}
+            onChange={onAmountChange}
             type="number"
-            optional
-            min={0}
+            min="0.001"
             max={100000}
             step="any"
           />
-        ))}
-      </div>
+          <ChoiceSelectField
+            name={prefix + "servingUnit"}
+            label={prefix ? "Nutrition measure" : "Measure"}
+            options={[
+              { value: "g", label: "Grams" },
+              { value: "ml", label: "Millilitres" },
+              { value: "item", label: "Items" },
+              ...(allowServing || prefix
+                ? [{ value: "serving", label: "Portions" }]
+                : []),
+            ]}
+          />
+        </div>
+        <NutritionLabelEditor
+          prefix={prefix}
+          headingLevel={headingLevel === 4 ? 5 : 4}
+        />
+      </section>
     </>
   );
 }
@@ -83,6 +123,7 @@ export function FoodEditor({
       servingAmount: 100,
       servingUnit: "g",
       calories: null,
+      additionalNutrients: {},
       proteinG: null,
       carbsG: null,
       fatG: null,
@@ -137,7 +178,10 @@ export function FoodEditor({
           }
         />
       </EditorHeading>
-      <FoodFields />
+      <FoodFields
+        headingLevel={headingLevel === 3 ? 4 : 3}
+        allowServing={item?.servingUnit === "serving"}
+      />
       {!onCancel && <Submit>{item ? "Save food" : "Create food"}</Submit>}
     </Form>
   );

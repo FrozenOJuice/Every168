@@ -35,6 +35,12 @@ export function groceryIngredients(
         "GROCERY_RECIPE",
         "A scheduled meal is unavailable. Review the meal before generating groceries.",
       );
+    if (!definition.ingredients.length)
+      throw new AppError(
+        422,
+        "GROCERY_RECIPE",
+        "A scheduled meal has no foods yet. Add its foods before generating groceries, or create a manual list.",
+      );
     for (const ingredient of definition.ingredients) {
       if (++visits > 10000)
         throw new AppError(

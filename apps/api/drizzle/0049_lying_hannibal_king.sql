@@ -1,0 +1,3 @@
+ALTER TABLE "nutrition_goals" DROP CONSTRAINT "nutrition_goals_bounds";--> statement-breakpoint
+ALTER TABLE "nutrition_goals" ADD COLUMN "fiber_g" double precision;--> statement-breakpoint
+ALTER TABLE "nutrition_goals" ADD CONSTRAINT "nutrition_goals_bounds" CHECK ("nutrition_goals"."version">0 and "nutrition_goals"."calories">0 and "nutrition_goals"."calories"<=100000 and "nutrition_goals"."protein_g">0 and "nutrition_goals"."protein_g"<=100000 and "nutrition_goals"."carbs_g">0 and "nutrition_goals"."carbs_g"<=100000 and "nutrition_goals"."fat_g">0 and "nutrition_goals"."fat_g"<=100000 and "nutrition_goals"."fiber_g">0 and "nutrition_goals"."fiber_g"<=100000);

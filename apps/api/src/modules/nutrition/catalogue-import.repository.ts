@@ -1,3 +1,4 @@
+import { nutrientDefinitions } from "@168hours/domain-utils";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -34,18 +35,22 @@ export const cnfDatasetSchema = z.object({
     )
     .length(5993),
 });
+export function validateCnfUnits(
+  definitions: Record<string, { unit: string }>,
+) {
+  for (const nutrient of nutrientDefinitions) {
+    if (
+      nutrient.cnfCode &&
+      definitions[nutrient.cnfCode]?.unit !== nutrient.cnfUnit
+    )
+      throw new Error(`Unexpected CNF unit for nutrient ${nutrient.cnfCode}`);
+  }
+}
 export const cnfDataPath = new URL("./data/cnf-2026.json", import.meta.url);
 export async function readCnfDataset(file: string | URL = cnfDataPath) {
   const data = cnfDatasetSchema.parse(JSON.parse(await readFile(file, "utf8")));
   if (new Set(data.foods.map((f) => f.code)).size !== data.foods.length)
     throw new Error("Duplicate CNF food codes");
-  const units = {
-    "208": "kilocalorie",
-    "203": "Gram",
-    "204": "Gram",
-    "205": "Gram",
-    "291": "Gram",
-  };
   const keys = {
     "208": "calories",
     "203": "proteinG",
@@ -53,9 +58,7 @@ export async function readCnfDataset(file: string | URL = cnfDataPath) {
     "205": "carbsG",
     "291": "fiberG",
   } as const;
-  for (const [code, unit] of Object.entries(units))
-    if (data.nutrientDefinitions[code]?.unit !== unit)
-      throw new Error("Unexpected CNF nutrient units");
+  validateCnfUnits(data.nutrientDefinitions);
   for (const food of data.foods) {
     if (new Set(food.portions.map((p) => p.id)).size !== food.portions.length)
       throw new Error("Duplicate CNF portion codes");
@@ -76,6 +79,7 @@ export async function importCnf(
   data: Awaited<ReturnType<typeof readCnfDataset>>,
   batchSize = 200,
 ) {
+  validateCnfUnits(data.nutrientDefinitions);
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 500)
     throw new Error("Batch size must be 1–500");
   return db.transaction(async (tx) => {

@@ -1,4 +1,7 @@
 "use client";
+import { NutritionFacts } from "./nutrition-facts";
+import { FoodMeasureValue } from "./food-measure-value";
+import { foodMeasureGrams } from "@168hours/domain-utils";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -9,6 +12,10 @@ import {
   EditorFavourite,
   EditorHeading,
 } from "@/components/ui/editor-heading";
+import { Disclosure } from "@/components/ui/disclosure";
+import { ChoiceSelect } from "@/components/ui/choice-select";
+import { logNutritionPreview } from "./food-log-preview";
+import type { FoodAmount } from "./food-amount";
 import { Dialog } from "@/components/ui/dialog";
 import { ErrorState, Loading } from "@/components/ui/feedback";
 import { CommandError } from "@/lib/use-command";
@@ -18,7 +25,6 @@ import { useFoodWritePending } from "./food-write-provider";
 import { useFoodActions } from "./food-actions";
 import { foodLibraryContext, type FoodReference } from "./food-links";
 import { FoodPicker } from "./food-picker";
-import { nutrients } from "./food-shared";
 import { CatalogueAttribution, FoodSourceNote } from "./food-source";
 
 export function FoodDetails({
@@ -28,7 +34,7 @@ export function FoodDetails({
 }: {
   reference: FoodReference;
   date: string;
-  onLog: (selection: FoodSelection) => void;
+  onLog: (selection: FoodSelection, amount: FoodAmount) => void;
 }) {
   const params = useSearchParams();
   const context = foodLibraryContext(date, params);
@@ -36,6 +42,8 @@ export function FoodDetails({
   const pending = useFoodWritePending();
   const action = useFoodActions();
   const locked = pending || action.isPending;
+  const [quantity, setQuantity] = useState<string>();
+  const [portionId, setPortionId] = useState("g");
   const [adding, setAdding] = useState(false);
   const query = useQuery<FoodSelection>({
     queryKey: ["food", "details", reference.type, reference.id],
@@ -52,6 +60,33 @@ export function FoodDetails({
   const metadata = f
     ? [...new Set([f.brand, f.restaurant].filter(Boolean))].join(" · ")
     : "";
+  const entered = quantity ?? String(f?.servingAmount ?? 100);
+  const amount: FoodAmount = {
+    quantity:
+      selection?.type === "owned"
+        ? Number(entered) / selection.food.servingAmount
+        : Number(entered),
+    ...(selection?.type === "catalogue" ? { portionId } : {}),
+  };
+  const preview =
+    selection &&
+    amount.quantity <= (selection.type === "catalogue" ? 100000 : 1000)
+      ? logNutritionPreview({
+          ...amount,
+          ...(selection.type === "catalogue"
+            ? { catalogue: selection.food }
+            : { food: selection.food }),
+        })
+      : null;
+  const selectedMeasure =
+    selection?.type === "catalogue"
+      ? selection.food.measures.find((m) => m.id === portionId)
+      : undefined;
+  const grams =
+    selection?.type === "catalogue"
+      ? Number(entered) *
+        (foodMeasureGrams(selection.food.portions, portionId) ?? 0)
+      : null;
   return (
     <section
       className="food-collection form-stack food-details"
@@ -95,62 +130,93 @@ export function FoodDetails({
       {selection && f && !wrongKind && (
         <>
           <CommandError command={action} />
-          {metadata && <p className="muted">{metadata}</p>}
+          {metadata && <p className="muted food-detail-identity">{metadata}</p>}
           {archived && (
             <p className="muted">
               Archived. Restore this food to log it or add it to a meal.
             </p>
           )}
+          <NutritionFacts
+            label="Food nutrition"
+            basis="For your amount"
+            values={preview}
+          >
+            <div className="food-amount-controls">
+              <label className="field">
+                <span>Amount</span>
+                <input
+                  type="number"
+                  autoComplete="off"
+                  min="0"
+                  step="any"
+                  value={entered}
+                  disabled={locked}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  aria-invalid={!preview}
+                />
+              </label>
+              {selection.type === "owned" ? (
+                <FoodMeasureValue unit={f.servingUnit} />
+              ) : (
+                <div className="field">
+                  <span className="food-measure-caption">
+                    <span>Measure</span>
+                    {selectedMeasure?.kind === "portion" &&
+                      grams !== null &&
+                      preview && (
+                        <small className="muted food-measure-equivalent">
+                          {number(grams)} g total
+                        </small>
+                      )}
+                  </span>
+                  <ChoiceSelect
+                    label="Food measure"
+                    value={portionId}
+                    disabled={locked}
+                    onChange={(value) => {
+                      if (value === portionId) return;
+                      setPortionId(value);
+                      setQuantity(
+                        value === "g" || value.startsWith("measure:ml:")
+                          ? "100"
+                          : "1",
+                      );
+                    }}
+                    options={selection.food.measures.map((p) => ({
+                      value: p.id,
+                      label: p.label,
+                    }))}
+                  />
+                </div>
+              )}
+            </div>
+            {!preview && (
+              <p className="error" role="status">
+                Enter a valid amount within the supported limit.
+              </p>
+            )}
+          </NutritionFacts>
           <div className="food-detail-actions">
             <button
               className="button primary"
-              disabled={locked || archived}
-              onClick={() => onLog(selection)}
+              disabled={locked || archived || !preview}
+              onClick={() => onLog(selection, amount)}
             >
               Log food
             </button>
             <button
               className="button"
-              disabled={locked || archived}
+              disabled={locked || archived || !preview}
               onClick={() => setAdding(true)}
             >
               Add to meal
             </button>
           </div>
-          <section className="form-stack" aria-label="Food nutrition">
-            <div className="section-heading food-detail-section-heading">
-              <h3>Nutrition</h3>
-              <span className="muted">
-                Per {number(f.servingAmount)} {f.servingUnit}
-              </span>
-            </div>
-            <dl className="food-detail-nutrition">
-              {nutrients.map(([key, label, unit]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {f[key] === null ? "Unknown" : `${number(f[key])} ${unit}`}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-          {selection.type === "catalogue" &&
-            selection.food.portions.length > 0 && (
-              <section className="form-stack" aria-label="Serving sizes">
-                <h3>Serving sizes</h3>
-                <dl className="food-detail-portions">
-                  {selection.food.portions.map((portion) => (
-                    <div key={portion.id}>
-                      <dt>{portion.label}</dt>
-                      <dd>{number(portion.grams)} g</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            )}
           {selection.type === "catalogue" ? (
-            <div className="form-stack">
+            <Disclosure label="Source">
+              <p className="muted text-small">
+                Nutrition basis: {number(f.servingAmount)} {f.servingUnit}
+              </p>
               <FoodSourceNote
                 source={{
                   provider: selection.food.provider,
@@ -161,10 +227,14 @@ export function FoodDetails({
                 }}
               />
               <CatalogueAttribution />
-            </div>
+            </Disclosure>
           ) : (
             <>
-              <FoodSourceNote source={selection.food.source} />
+              {selection.food.source && (
+                <Disclosure label="Source">
+                  <FoodSourceNote source={selection.food.source} />
+                </Disclosure>
+              )}
               <div className="action-row">
                 <Link
                   className="button"
@@ -191,6 +261,7 @@ export function FoodDetails({
           {adding && (
             <FoodAddToMeal
               selection={selection}
+              amount={amount}
               date={date}
               locked={locked}
               onClose={() => setAdding(false)}
@@ -203,11 +274,13 @@ export function FoodDetails({
 }
 function FoodAddToMeal({
   selection,
+  amount,
   date,
   locked,
   onClose,
 }: {
   selection: FoodSelection;
+  amount: FoodAmount;
   date: string;
   locked: boolean;
   onClose: () => void;
@@ -218,6 +291,8 @@ function FoodAddToMeal({
       ? { addCatalogue: selection.food.id }
       : { addFood: selection.food.id },
   );
+  ingredient.set("addQuantity", String(amount.quantity));
+  if (amount.portionId) ingredient.set("addPortion", amount.portionId);
   return (
     <Dialog title="Add to meal" busy={locked} onClose={onClose}>
       <div className="form-stack">

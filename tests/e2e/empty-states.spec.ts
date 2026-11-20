@@ -166,9 +166,9 @@ test("empty collections, date ranges and searches share one accessible presentat
       .getByRole("button", { name: "Close dialog", exact: true })
       .click();
   }
-  await page.goto("/tasks?view=inbox&date=2026-11-02");
+  await page.goto("/tasks?view=all&date=2026-11-02");
   expect(
-    await appearance(page.getByText("Your inbox is empty.", { exact: true })),
+    await appearance(page.getByText("No tasks yet.", { exact: true })),
   ).toEqual(baseline);
   await page.getByLabel("Search tasks", { exact: true }).fill("No such task");
   expect(

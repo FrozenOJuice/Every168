@@ -1,4 +1,5 @@
 "use client";
+import { CalendarGroceryScheduler } from "@/features/food/grocery-scheduling";
 
 import { CalendarMealScheduler } from "@/features/food/meal-scheduling";
 import { CalendarWorkoutScheduler } from "@/features/fitness/calendar-workout-scheduler";
@@ -19,6 +20,11 @@ export const calendarSchedulingSources: readonly CalendarSchedulingSource[] = [
     id: "fitness.workout",
     actionLabel: "Schedule workout",
     Scheduler: CalendarWorkoutScheduler,
+  },
+  {
+    id: "food.groceries",
+    actionLabel: "Schedule shopping",
+    Scheduler: CalendarGroceryScheduler,
   },
 ];
 

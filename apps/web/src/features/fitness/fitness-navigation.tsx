@@ -1,5 +1,9 @@
 "use client";
 import {
+  workspaceScrollTop,
+  scrollWorkspaceTo,
+} from "@/features/workspace/workspace-scroll";
+import {
   createContext,
   useCallback,
   useContext,
@@ -79,7 +83,7 @@ function position(): FitnessPosition {
       ]
     : [];
   return {
-    page: window.scrollY,
+    page: workspaceScrollTop(),
     pane: document.querySelector(".fitness-primary-pane")?.scrollTop ?? 0,
     builder: document.querySelector(".fitness-builder-scroll")?.scrollTop ?? 0,
     library: document.querySelector(".fitness-exercise-panel")?.scrollTop ?? 0,
@@ -478,7 +482,7 @@ export function FitnessNavigationProvider({
       requestAnimationFrame(() => {
         if (current.current?.token !== entry.token || !restorePosition.current)
           return;
-        window.scrollTo({ top: value.page, behavior: "instant" });
+        scrollWorkspaceTo(value.page);
         for (const [selector, top] of [
           [".fitness-primary-pane", value.pane],
           [".fitness-builder-scroll", value.builder],

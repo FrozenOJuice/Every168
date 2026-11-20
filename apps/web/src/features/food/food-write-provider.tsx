@@ -134,12 +134,7 @@ export function FoodWriteProvider({ children }: { children: ReactNode }) {
                 );
                 if (result) {
                   const next = new URLSearchParams(params.toString());
-                  next.set(
-                    "view",
-                    params.get("view") === "planner" && result.view === "day"
-                      ? "planner"
-                      : result.view,
-                  );
+                  next.set("view", result.view);
                   if ("groceryId" in result) {
                     if (result.groceryId)
                       next.set("groceryId", result.groceryId);

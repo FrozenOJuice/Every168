@@ -39,14 +39,63 @@ export function CalendarDateField({
   fallbackDate?: string;
   onChange?: (value: string) => void;
 }) {
-  const id = useId();
-  const { preferences } = useMe();
   const { control, formState } = useFormContext();
   const disabled = useContext(FormDisabledContext) || formState.isSubmitting;
   const {
     field,
     fieldState: { error },
   } = useController({ name, control });
+  return (
+    <CalendarDateControl
+      label={label}
+      timezone={timezone}
+      timed={timed}
+      optional={optional}
+      autoFocus={autoFocus}
+      fallbackDate={fallbackDate}
+      disabled={disabled}
+      value={typeof field.value === "string" ? field.value : ""}
+      error={error?.message}
+      buttonRef={field.ref}
+      onBlur={field.onBlur}
+      onChange={(value) => {
+        field.onChange(value);
+        onChange?.(value);
+      }}
+    />
+  );
+}
+
+/** Controlled version of the same date/time control for state-based domain forms. */
+export function CalendarDateControl({
+  label,
+  timezone,
+  value,
+  onChange,
+  timed = false,
+  optional = false,
+  autoFocus = false,
+  fallbackDate,
+  disabled = false,
+  error,
+  buttonRef,
+  onBlur,
+}: {
+  label: string;
+  timezone: string;
+  value: string;
+  onChange: (value: string) => void;
+  timed?: boolean;
+  optional?: boolean;
+  autoFocus?: boolean;
+  fallbackDate?: string;
+  disabled?: boolean;
+  error?: string;
+  buttonRef?: (node: HTMLButtonElement | null) => void;
+  onBlur?: () => void;
+}) {
+  const id = useId();
+  const { preferences } = useMe();
   const anchor = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (autoFocus) anchor.current?.focus({ preventScroll: true });
@@ -57,7 +106,6 @@ export function CalendarDateField({
   const closeDate = useCallback(() => setDateOpen(false), []);
   const closeTime = useCallback(() => setTimeAnchor(null), []);
   const today = localDate(new Date(), timezone);
-  const value = typeof field.value === "string" ? field.value : "";
   const date = value.slice(0, 10);
   const time = timed ? value.slice(11, 16) : "";
   const pickerDate = dateSchema.safeParse(date).success
@@ -65,8 +113,7 @@ export function CalendarDateField({
     : fallbackDate || today;
   const errorId = error ? `${id}-error` : undefined;
   function change(next: string) {
-    field.onChange(next);
-    onChange?.(next);
+    onChange(next);
   }
   return (
     <div className="field calendar-event-date-field">
@@ -78,7 +125,7 @@ export function CalendarDateField({
           id={id}
           ref={(node) => {
             anchor.current = node;
-            field.ref(node);
+            buttonRef?.(node);
           }}
           type="button"
           className="button calendar-field-trigger"
@@ -88,7 +135,7 @@ export function CalendarDateField({
           data-invalid={!!error}
           aria-describedby={errorId}
           disabled={disabled}
-          onBlur={() => field.onBlur()}
+          onBlur={onBlur}
           onClick={(event) => {
             setContainer(
               event.currentTarget.closest(
@@ -132,7 +179,7 @@ export function CalendarDateField({
             data-invalid={!!error}
             aria-describedby={errorId}
             disabled={disabled}
-            onBlur={() => field.onBlur()}
+            onBlur={onBlur}
             onClick={(event) => {
               closeDate();
               setTimeAnchor(timeAnchor ? null : event.currentTarget);
@@ -147,7 +194,7 @@ export function CalendarDateField({
       </div>
       {error && (
         <small id={errorId} className="error" role="alert">
-          {error.message}
+          {error}
         </small>
       )}
       {dateOpen && !disabled && (

@@ -1,5 +1,10 @@
 "use client";
-import { useState } from "react";
+import { summaryNutrients } from "@168hours/domain-utils";
+import { FullNutrition } from "./full-nutrition";
+import { useState, type ReactNode } from "react";
+import { useWatch } from "react-hook-form";
+import { useMe } from "@/features/identity/me";
+import { EditorHeading, EditorBack } from "@/components/ui/editor-heading";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { NutritionDaily, NutritionGoals } from "@168hours/contracts";
 import { nutritionGoalsInput } from "@168hours/contracts";
@@ -17,52 +22,60 @@ import { invalidateFood } from "./food-shared";
 import { useFoodWritePending } from "./food-write-provider";
 import { number } from "@/lib/format";
 
-export function FoodNutrition({ daily }: { daily: NutritionDaily }) {
-  const goals = useQuery({
-    queryKey: ["food", "goals"],
-    queryFn: () => foodApi.getNutritionGoals(),
-  });
+const nutritionMetrics = summaryNutrients.map(
+  (n) => [n.id, n.label, n.unit] as const,
+);
+type NutrientKey = (typeof nutritionMetrics)[number][0];
+function NutritionMetrics({
+  daily,
+  targets,
+  pending = false,
+  unavailable = false,
+  editor,
+}: {
+  daily: NutritionDaily;
+  targets?: Partial<Record<NutrientKey, number | null>>;
+  pending?: boolean;
+  unavailable?: boolean;
+  editor?: (key: NutrientKey, label: string, unit: string) => ReactNode;
+}) {
   return (
-    <section className="food-nutrition-summary" aria-label="Daily nutrition">
-      <div className="food-progress-grid">
-        {(
-          [
-            ["calories", "Calories", "kcal"],
-            ["proteinG", "Protein", "g"],
-            ["carbsG", "Carbohydrates", "g"],
-            ["fatG", "Fat", "g"],
-            ["fiberG", "Fibre", "g"],
-          ] as const
-        ).map(([key, label, unit]) => {
-          const total = daily.totals[key];
-          const value = daily.count === 0 ? 0 : total.value;
-          const target = key === "fiberG" ? null : goals.data?.[key];
-          return (
-            <article
-              className={`food-nutrition-metric ${key === "calories" ? "food-calories" : ""}`}
-              aria-label={label}
-              key={key}
-            >
-              <h3>{label}</h3>
-              <p className="food-consumed">
-                <strong>
-                  {value === null ? "Unknown" : number(value)}
-                  {total.unknownCount > 0 && value !== null ? "+" : ""}
-                </strong>{" "}
-                {value !== null && <span>{unit}</span>}
-              </p>
+    <div className="food-progress-grid">
+      {nutritionMetrics.map(([key, label, unit]) => {
+        const total = daily.totals[key],
+          value = daily.count === 0 ? 0 : total.value,
+          target = targets?.[key];
+        return (
+          <article
+            className={`food-nutrition-metric ${key === "calories" ? "food-calories" : ""}`}
+            aria-label={label}
+            key={key}
+          >
+            <h3>{label}</h3>
+            <p className="food-consumed">
+              <strong>
+                {value === null ? "Unknown" : number(value)}
+                {total.unknownCount > 0 && value !== null ? "+" : ""}
+              </strong>{" "}
+              {value !== null && <span>{unit}</span>}
+            </p>
+            {editor ? (
+              editor(key, label, unit)
+            ) : (
               <p className="food-target-caption">
-                {key === "fiberG"
-                  ? "Consumed"
-                  : target != null
-                    ? `Target ${number(target)} ${unit}`
-                    : goals.isPending
-                      ? "Loading target…"
-                      : goals.error
-                        ? "Target unavailable"
-                        : "Target not set"}
+                {target != null
+                  ? `Target ${number(target)} ${unit}`
+                  : pending
+                    ? "Loading target…"
+                    : unavailable
+                      ? "Target unavailable"
+                      : "Target not set"}
               </p>
-              {target != null && value !== null && (
+            )}
+            {target != null &&
+              Number.isFinite(target) &&
+              target > 0 &&
+              value !== null && (
                 <progress
                   aria-label={`${label} consumed against target`}
                   aria-valuetext={`${number(value)} of ${number(target)} ${unit}${total.unknownCount ? ", partial known total" : ""}`}
@@ -70,27 +83,48 @@ export function FoodNutrition({ daily }: { daily: NutritionDaily }) {
                   value={Math.min(target, value)}
                 />
               )}
-              {target != null && value !== null && total.unknownCount === 0 && (
+            {target != null &&
+              Number.isFinite(target) &&
+              target > 0 &&
+              value !== null &&
+              total.unknownCount === 0 && (
                 <p className="food-target-caption">
                   {value > target
                     ? `${number(value - target)} ${unit} over target`
                     : `${number(target - value)} ${unit} remaining`}
                 </p>
               )}
-              {total.unknownCount > 0 && (
-                <p className="food-nutrition-incomplete">
-                  {total.unknownCount}{" "}
-                  {total.unknownCount === 1 ? "entry has" : "entries have"}{" "}
-                  unknown {label.toLowerCase()}.{" "}
-                  {value !== null
-                    ? "Partial known total."
-                    : "No known amount recorded."}
-                </p>
-              )}
-            </article>
-          );
-        })}
-      </div>
+            {total.unknownCount > 0 && (
+              <p className="food-nutrition-incomplete">
+                {total.unknownCount}{" "}
+                {total.unknownCount === 1 ? "entry has" : "entries have"}{" "}
+                unknown {label.toLowerCase()}.{" "}
+                {value !== null
+                  ? "Partial known total."
+                  : "No known amount recorded."}
+              </p>
+            )}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+export function FoodNutrition({ daily }: { daily: NutritionDaily }) {
+  const goals = useQuery({
+    queryKey: ["food", "goals"],
+    queryFn: () => foodApi.getNutritionGoals(),
+  });
+  return (
+    <section className="food-nutrition-summary" aria-label="Daily nutrition">
+      <NutritionMetrics
+        daily={daily}
+        targets={goals.data}
+        pending={goals.isPending}
+        unavailable={!!goals.error}
+      />
+      <FullNutrition totals={daily.totals} empty={daily.count === 0} />
       {goals.error && (
         <ErrorState error={goals.error} retry={() => void goals.refetch()} />
       )}
@@ -99,9 +133,11 @@ export function FoodNutrition({ daily }: { daily: NutritionDaily }) {
 }
 
 export function NutritionGoalsEditor({
+  date,
   onSaved,
   onCancel,
 }: {
+  date: string;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -109,20 +145,38 @@ export function NutritionGoalsEditor({
     queryKey: ["food", "goals"],
     queryFn: () => foodApi.getNutritionGoals(),
   });
-  return q.isPending ? (
+  const {
+    preferences: { timezone },
+  } = useMe();
+  const daily = useQuery({
+    queryKey: ["nutrition", "daily", date, timezone],
+    queryFn: () => foodApi.getNutritionDaily(date),
+  });
+  if (daily.error && !daily.data)
+    return (
+      <ErrorState error={daily.error} retry={() => void daily.refetch()} />
+    );
+  return q.isPending || daily.isPending ? (
     <Loading />
   ) : q.error && !q.data ? (
     <ErrorState error={q.error} retry={() => void q.refetch()} />
   ) : (
-    <GoalsForm item={q.data!} onSaved={onSaved} onCancel={onCancel} />
+    <GoalsForm
+      item={q.data!}
+      daily={daily.data!}
+      onSaved={onSaved}
+      onCancel={onCancel}
+    />
   );
 }
 function GoalsForm({
   item: loaded,
+  daily,
   onSaved,
   onCancel,
 }: {
   item: NutritionGoals;
+  daily: NutritionDaily;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -134,7 +188,9 @@ function GoalsForm({
     proteinG: item.proteinG,
     carbsG: item.carbsG,
     fatG: item.fatG,
+    fiberG: item.fiberG,
   });
+  const targets = useWatch({ control: form.control });
   const cache = useQueryClient();
   const pending = useFoodWritePending();
   useUnsavedChanges(
@@ -165,53 +221,48 @@ function GoalsForm({
         }
 
         onSubmit={async (values, key) => {
-          await foodApi.saveNutritionGoals(values, item.version, key);
+          const saved = await foodApi.saveNutritionGoals(
+            values,
+            item.version,
+            key,
+          );
+          cache.setQueryData(["food", "goals"], saved);
           form.reset(values);
           await invalidateFood(cache);
           onSaved();
         }}
       >
-        <section
-          className="food-target-group"
-          aria-labelledby="food-energy-target-heading"
-        >
-          <h3 id="food-energy-target-heading">Energy</h3>
-          <Field
-            name="calories"
-            label="Calories (kcal)"
-            type="number"
-            optional
-            min="0.001"
-            max={100000}
-            step="any"
-          />
-        </section>
-        <section
-          className="food-target-group"
-          aria-labelledby="food-macro-target-heading"
-        >
-          <h3 id="food-macro-target-heading">Macronutrients</h3>
-          <div className="food-target-fields">
-            {(
-              [
-                ["proteinG", "Protein (g)"],
-                ["carbsG", "Carbohydrates (g)"],
-                ["fatG", "Fat (g)"],
-              ] as const
-            ).map(([key, label]) => (
+        <EditorHeading
+          title="Nutrition targets"
+          back={
+            <EditorBack
+              label="Back to Today"
+              disabled={busy || pending}
+              onClick={async () => {
+                if (await canNavigateAway()) onCancel();
+              }}
+            />
+          }
+        />
+        <NutritionMetrics
+          daily={daily}
+          targets={targets}
+          editor={(key, label, unit) => (
+            <div className="food-target-input">
+              <p className="food-target-caption">Daily target ({unit})</p>
               <Field
-                key={key}
                 name={key}
-                label={label}
+                label={`${label} (${unit})`}
+                hideLabel
                 type="number"
                 optional
                 min="0.001"
                 max={100000}
                 step="any"
               />
-            ))}
-          </div>
-        </section>
+            </div>
+          )}
+        />
       </Form>
     </FormBusyContext.Provider>
   );

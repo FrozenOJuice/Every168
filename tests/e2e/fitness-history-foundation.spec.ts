@@ -264,7 +264,9 @@ test("history preserves actual outcomes, targets and notes, with sourced records
               workoutClickPosition: { page: number; pane: number };
             }
           ).workoutClickPosition = {
-            page: window.scrollY,
+            page:
+              document.querySelector(".domain-main")?.scrollTop ??
+              window.scrollY,
             pane:
               document.querySelector(".fitness-primary-pane")?.scrollTop ?? 0,
           };
@@ -309,7 +311,10 @@ test("history preserves actual outcomes, targets and notes, with sourced records
       .poll(async () =>
         page.evaluate(
           (before) =>
-            Math.abs(window.scrollY - before.page) +
+            Math.abs(
+              (document.querySelector(".domain-main")?.scrollTop ??
+                window.scrollY) - before.page,
+            ) +
             Math.abs(
               (document.querySelector(".fitness-primary-pane")?.scrollTop ??
                 0) - before.pane,

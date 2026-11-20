@@ -3,6 +3,8 @@ import {
   asc,
   eq,
   gt,
+  gte,
+  lte,
   getTableColumns,
   inArray,
   isNotNull,
@@ -16,6 +18,7 @@ import type { TaskQuery } from "@168hours/contracts";
 import type { Database } from "../../infrastructure/database/client.js";
 import { databaseFor } from "../../infrastructure/database/transactions.js";
 import type { TransactionContext } from "../../shared/transactions.js";
+import { AppError } from "../../shared/errors/app-error.js";
 import { changed } from "../../shared/errors/revision.js";
 import {
   tasks as t,
@@ -23,7 +26,12 @@ import {
   taskSchedules as s,
   taskTimes as l,
 } from "./tasks.table.js";
-const cursorSchema = z.object({ position: z.number().finite(), id: z.uuid() });
+const cursorSchema = z.object({
+  position: z.number().finite(),
+  id: z.uuid(),
+  sort: z.enum(["manual", "due", "priority"]).optional(),
+  sortValue: z.number().finite().optional(),
+});
 export function tasksRepository(db: Database) {
   const owned = (u: string, id: string) => and(eq(t.userId, u), eq(t.id, id));
   const projectOwned = (u: string, id: string) =>
@@ -50,10 +58,45 @@ export function tasksRepository(db: Database) {
         }
         cursor = cursorSchema.parse(value);
       }
+      if (
+        cursor &&
+        (q.sort === "manual"
+          ? cursor.sort && cursor.sort !== "manual"
+          : cursor.sort !== q.sort || cursor.sortValue === undefined)
+      )
+        throw new AppError(
+          422,
+          "INVALID_CURSOR",
+          "Reload tasks after changing the sort order.",
+        );
+      const sortValue =
+        q.sort === "due"
+          ? sql<number>`coalesce(${t.dueDate} - date '0001-01-01', 2147483647)`
+          : q.sort === "priority"
+            ? sql<number>`case ${t.priority} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`
+            : sql<number>`${t.position}`;
+      const afterPosition = cursor
+        ? or(
+            gt(t.position, cursor.position),
+            and(eq(t.position, cursor.position), gt(t.id, cursor.id)),
+          )
+        : undefined;
+      const after =
+        cursor && q.sort !== "manual"
+          ? or(
+              gt(sortValue, cursor.sortValue!),
+              and(eq(sortValue, cursor.sortValue!), afterPosition),
+            )
+          : afterPosition;
       const active = or(eq(t.status, "todo"), eq(t.status, "in_progress"));
       const rows = await db
-        .select()
+        .select({
+          ...getTableColumns(t),
+          projectName: p.name,
+          sortValue: sortValue.as("sort_value"),
+        })
         .from(t)
+        .leftJoin(p, and(eq(t.projectId, p.id), eq(t.userId, p.userId)))
         .where(
           and(
             eq(t.userId, u),
@@ -64,44 +107,45 @@ export function tasksRepository(db: Database) {
                 ? undefined
                 : eq(t.status, q.status),
             q.projectId ? eq(t.projectId, q.projectId) : undefined,
+            q.dueFrom ? gte(t.dueDate, q.dueFrom) : undefined,
+            q.dueTo ? lte(t.dueDate, q.dueTo) : undefined,
             q.priority ? eq(t.priority, q.priority) : undefined,
             q.tag ? sql`${q.tag}=any(${t.tags})` : undefined,
             q.q
               ? sql`strpos(lower(${t.title}||' '||coalesce(${t.notes},'')||' '||array_to_string(${t.tags},' ')),lower(${q.q}))>0`
               : undefined,
-            q.view === "inbox"
-              ? eq(t.inbox, true)
-              : q.view === "today"
+            q.view === "today"
+              ? or(
+                  sql`${t.dueDate}<=${q.date}::date`,
+                  sql`${t.plannedDate}<=${q.date}::date`,
+                  dayTaskIds.length ? inArray(t.id, dayTaskIds) : undefined,
+                )
+              : q.view === "upcoming"
                 ? or(
-                    sql`${t.dueDate}<=${q.date}::date`,
-                    sql`${t.plannedDate}<=${q.date}::date`,
+                    sql`${t.dueDate}>=${q.date}::date`,
+                    sql`${t.plannedDate}>=${q.date}::date`,
                     dayTaskIds.length ? inArray(t.id, dayTaskIds) : undefined,
                   )
-                : q.view === "upcoming"
-                  ? or(
-                      sql`${t.dueDate}>=${q.date}::date`,
-                      sql`${t.plannedDate}>=${q.date}::date`,
-                      dayTaskIds.length ? inArray(t.id, dayTaskIds) : undefined,
-                    )
-                  : undefined,
-            cursor
-              ? or(
-                  gt(t.position, cursor.position),
-                  and(eq(t.position, cursor.position), gt(t.id, cursor.id)),
-                )
-              : undefined,
+                : undefined,
+            after,
           ),
         )
-        .orderBy(asc(t.position), asc(t.id))
+        .orderBy(asc(sortValue), asc(t.position), asc(t.id))
         .limit(q.limit + 1);
       const items = rows.slice(0, q.limit),
         last = items.at(-1);
       return {
-        items,
+        items: items.map(({ sortValue: _sortValue, ...task }) => task),
         nextCursor:
           rows.length > q.limit && last
             ? Buffer.from(
-                JSON.stringify({ position: last.position, id: last.id }),
+                JSON.stringify({
+                  position: last.position,
+                  id: last.id,
+                  ...(q.sort !== "manual"
+                    ? { sort: q.sort, sortValue: last.sortValue }
+                    : {}),
+                }),
               ).toString("base64url")
             : null,
       };

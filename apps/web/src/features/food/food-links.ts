@@ -19,3 +19,13 @@ export function foodLibraryContext(
   }
   return query;
 }
+
+export function mealLibraryContext(
+  date: string,
+  params: { get: (key: string) => string | null },
+) {
+  const query = foodLibraryContext(date, params);
+  query.delete("source");
+  if (params.get("hasRecipe") === "true") query.set("hasRecipe", "true");
+  return query;
+}

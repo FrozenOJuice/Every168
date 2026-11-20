@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type {
   GroceryGenerateInput,
   GroceryListInput,
-  PageQuery,
+  GroceryListQuery,
 } from "@168hours/contracts";
 import { addDays, dayRange } from "@168hours/domain-utils";
 import type { TransactionContext } from "../../shared/transactions.js";
@@ -15,7 +15,7 @@ export function groceriesService(
   identity: IdentityService,
 ) {
   return {
-    list: (u: string, q: PageQuery) => repo.list(u, q),
+    list: (u: string, q: GroceryListQuery) => repo.list(u, q),
     get: async (u: string, id: string) => found(await repo.get(u, id)),
     create: (u: string, v: GroceryListInput, tx: TransactionContext) =>
       repo.create(u, v, tx),

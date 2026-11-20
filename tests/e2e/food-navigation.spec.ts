@@ -36,20 +36,18 @@ test("Food navigation and reload complete without React suspension or hydration 
       name: /^(Nutrition for .+|Today’s nutrition)$/,
     }),
   ).toBeVisible();
-  for (const name of [
-    "Foods",
-    "Saved Meals",
-    "Recipes",
-    "Search past entries",
-    "Today",
-  ]) {
+  for (const name of ["Foods", "Saved Meals", "Recipes", "History", "Today"]) {
     await foodView(page, name);
     await expect(page).toHaveURL(/\/food\?/);
     await expect(
       page
         .getByRole("navigation", { name: "Food navigation" })
         .getByRole("link", {
-          name: ["Saved Meals", "Recipes"].includes(name) ? "Meals" : "Today",
+          name: ["Saved Meals", "Recipes"].includes(name)
+            ? "Meals"
+            : name === "History"
+              ? "History"
+              : "Today",
           exact: true,
         }),
     ).toHaveAttribute("aria-current", "page");

@@ -1,7 +1,7 @@
-import { and, eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, sql, ilike } from "drizzle-orm";
 import type {
   GroceryListInput,
-  PageQuery,
+  GroceryListQuery,
   IngredientSnapshot,
 } from "@168hours/contracts";
 import type { Database } from "../../infrastructure/database/client.js";
@@ -46,7 +46,7 @@ export function groceriesRepository(db: Database) {
         coalesce((select jsonb_agg(v) from (select f.id,f.name,f.kind,f.ingredients,f.yield_servings as "yieldServings" from foods f join needed n on n.id=f.id where f.user_id=${u}::uuid limit 1001) v),'[]'::jsonb) as foods`)
       ).rows[0]!;
     },
-    async list(u: string, q: PageQuery) {
+    async list(u: string, q: GroceryListQuery) {
       return pageResult(
         await db
           .select()
@@ -54,6 +54,12 @@ export function groceriesRepository(db: Database) {
           .where(
             and(
               eq(groceryLists.userId, u),
+              q.search
+                ? ilike(
+                    groceryLists.name,
+                    "%" + q.search.replace(/[\\%_]/g, "\\$&") + "%",
+                  )
+                : undefined,
               cursorCondition(q, groceryLists.createdAt, groceryLists.id),
             ),
           )

@@ -147,7 +147,12 @@ export function FitnessExerciseWorkspace({
       <div
         className={`fitness-workspace fitness-library-workspace fitness-stacked-workspace domain-workspace fitness-organized-workspace${building ? " fitness-creation-experiment" : ""}${editingSession ? " fitness-session-editing-workspace" : ""}`}
       >
-        <div className="domain-main fitness-domain-main">
+        <div
+          className="domain-main fitness-domain-main"
+          role="region"
+          aria-label="Fitness content"
+          tabIndex={0}
+        >
           <h1 className="sr-only">Fitness</h1>
           <div className="domain-workspace-tools">
             <nav className="fitness-domain-nav" aria-label="Fitness views">

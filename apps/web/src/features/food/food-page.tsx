@@ -1,8 +1,10 @@
 "use client";
+import { CalendarGroceryScheduler } from "./grocery-scheduling";
+import type { FoodAmount } from "./food-amount";
 import { useState } from "react";
 import { useScrollbarInset } from "@/lib/use-scrollbar-inset";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, Plus, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Plus, SlidersHorizontal } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -18,12 +20,7 @@ import { localDate } from "@168hours/domain-utils";
 import { canNavigateAway } from "@/lib/use-unsaved-changes";
 import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
-import {
-  Empty,
-  ErrorState,
-  Loading,
-  PageHeading,
-} from "@/components/ui/feedback";
+import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { WaterPanel } from "@/features/measurements/water-panel";
 import { WeightPanel } from "@/features/measurements/weight-panel";
 import { MeasurementForm } from "@/features/measurements/measurement-form";
@@ -36,11 +33,11 @@ import { useDomainDay } from "@/features/workspace/domain-day-context";
 import { MealEditorPage } from "./meal-editor-page";
 import { FoodLog } from "./food-log";
 import { FoodsLibrary } from "./foods-library";
+import { MealDetails } from "./meal-details";
 import { FoodDetails } from "./food-details";
 import type { FoodReference } from "./food-links";
 import { FoodEditorPage } from "./food-editor-page";
 import { FoodGroceries } from "./food-groceries";
-import { FoodPlanner } from "./food-planner";
 import { MealScheduler, PlannedMeals } from "./meal-scheduling";
 import { FoodLibrary } from "./food-library";
 import { FoodNutrition, NutritionGoalsEditor } from "./food-nutrition";
@@ -51,6 +48,7 @@ type Modal =
   | { type: "entry"; id: string }
   | {
       type: "log";
+      amount?: FoodAmount;
       food?: Food;
       catalogue?: CatalogueFood;
       entry?: FoodEntry;
@@ -61,26 +59,35 @@ type Modal =
   | { type: "measurementHistory"; kind: "water" | "weight" };
 export function FoodPage({
   mealId,
+  mealDetailId,
   foodId,
   foodDetail,
 }: {
   mealId?: string;
+  mealDetailId?: string;
   foodId?: string;
   foodDetail?: FoodReference;
 }) {
   const { user } = useMe();
   return (
     <FoodWriteProvider key={user.id}>
-      <FoodWorkspace mealId={mealId} foodId={foodId} foodDetail={foodDetail} />
+      <FoodWorkspace
+        mealId={mealId}
+        mealDetailId={mealDetailId}
+        foodId={foodId}
+        foodDetail={foodDetail}
+      />
     </FoodWriteProvider>
   );
 }
 function FoodWorkspace({
   mealId,
+  mealDetailId,
   foodId,
   foodDetail,
 }: {
   mealId?: string;
+  mealDetailId?: string;
   foodId?: string;
   foodDetail?: FoodReference;
 }) {
@@ -97,12 +104,11 @@ function FoodWorkspace({
   const selected =
     foodId || foodDetail
       ? "foods"
-      : mealId
+      : mealId || mealDetailId
         ? "meals"
         : (params.get("view") ?? "day");
   const view =
     selected === "groceries" ||
-    selected === "planner" ||
     selected === "history" ||
     selected === "targets" ||
     selected === "meals" ||
@@ -110,6 +116,7 @@ function FoodWorkspace({
       ? selected
       : "day";
   const [schedule, setSchedule] = useState<{ food?: Food } | null>(null);
+  const [shopSchedule, setShopSchedule] = useState(false);
   const [dayOpen, setDayOpen] = useState(false);
   const [dayBusy, setDayBusy] = useState(false);
   const [modal, setModal] = useState<Modal | null>(null);
@@ -118,7 +125,11 @@ function FoodWorkspace({
   const q = useQuery({
     queryKey: ["nutrition", "daily", date, timezone],
     queryFn: () => api.getNutritionDaily(date),
-    enabled: view === "day",
+    enabled: view === "day" || view === "history",
+  });
+  const shopping = useQuery({
+    queryKey: ["food", "grocery-trips", date, timezone],
+    queryFn: () => api.getGroceryTrips(date),
   });
   const actions = {
     onEdit: (entry: FoodEntryDetail) => setModal({ type: "log", entry }),
@@ -130,11 +141,6 @@ function FoodWorkspace({
     const savedDate = localDate(entry.consumedAt, timezone);
     if (view !== "day" || date !== savedDate)
       router.push(url("day", savedDate));
-  };
-  const openLog = async () => {
-    if (writePending || !(await canNavigateAway())) return;
-    setDayOpen(false);
-    setModal({ type: "log" });
   };
   const openActivity = async (activity: CalendarActivity) => {
     if (writePending || !(await canNavigateAway())) return;
@@ -153,6 +159,13 @@ function FoodWorkspace({
   const dayPanel = (
     <DomainDayPanel
       domain="Food"
+      plans={{
+        blockIds: shopping.data?.trips.map((trip) => trip.timeBlockId) ?? [],
+        pending: shopping.isPending,
+        truncated: shopping.data?.truncated,
+        error: shopping.error,
+        retry: () => void shopping.refetch(),
+      }}
       onBusyChange={setDayBusy}
       sources={["meal_plan", "food_entry", "water_entry", "weight_entry"]}
       sourceLabels={["Food", "Water", "Weight"]}
@@ -165,7 +178,15 @@ function FoodWorkspace({
           router.push(`${pathname}?${next}`);
         } else router.push(url(view, value));
       }}
-      action={{ label: "Add food", onClick: openLog }}
+      action={{
+        label: view === "groceries" ? "Schedule shopping" : "Schedule meal",
+        onClick: async () => {
+          if (writePending || !(await canNavigateAway())) return;
+          setDayOpen(false);
+          if (view === "groceries") setShopSchedule(true);
+          else setSchedule({});
+        },
+      }}
       onActivity={openActivity}
       onCalendar={async () => {
         if (await canNavigateAway()) router.push(`/?date=${date}&view=day`);
@@ -174,17 +195,22 @@ function FoodWorkspace({
   );
   return (
     <div className="food-workspace domain-workspace">
-      <div className="food-main domain-main">
+      <div
+        className="food-main domain-main"
+        role="region"
+        aria-label="Food content"
+        tabIndex={0}
+      >
         <h1 className="sr-only">Food</h1>
         <div className="domain-workspace-tools">
           <nav className="domain-nav food-nav" aria-label="Food navigation">
             {(
               [
                 ["day", "Today"],
-                ["planner", "Planner"],
-                ["groceries", "Groceries"],
                 ["meals", "Meals"],
                 ["foods", "Foods"],
+                ["groceries", "Groceries"],
+                ["history", "History"],
               ] as const
             ).map(([v, label]) => (
               <Link
@@ -195,8 +221,7 @@ function FoodWorkspace({
                     : url(v)
                 }
                 aria-current={
-                  v === view ||
-                  (v === "day" && ["targets", "history"].includes(view))
+                  v === view || (v === "day" && ["targets"].includes(view))
                     ? "page"
                     : undefined
                 }
@@ -218,18 +243,26 @@ function FoodWorkspace({
         <div ref={scrollRef} className="workspace-content food-content">
           {foodDetail ? (
             <FoodDetails
+              key={`${foodDetail.type}:${foodDetail.id}`}
               reference={foodDetail}
               date={date}
-              onLog={(selection) =>
+              onLog={(selection, amount) =>
                 setModal(
                   selection.type === "catalogue"
-                    ? { type: "log", catalogue: selection.food }
-                    : { type: "log", food: selection.food },
+                    ? { type: "log", catalogue: selection.food, amount }
+                    : { type: "log", food: selection.food, amount },
                 )
               }
             />
           ) : foodId ? (
             <FoodEditorPage key={foodId} id={foodId} date={date} />
+          ) : mealDetailId ? (
+            <MealDetails
+              id={mealDetailId}
+              date={date}
+              onLog={(food) => setModal({ type: "log", food })}
+              onSchedule={(food) => setSchedule({ food })}
+            />
           ) : mealId ? (
             <MealEditorPage key={mealId} id={mealId} date={date} />
           ) : view === "groceries" ? (
@@ -242,26 +275,13 @@ function FoodWorkspace({
                 )
               }
             />
-          ) : view === "planner" ? (
-            <FoodPlanner
-              date={date}
-              onDate={(value) => router.push(url("planner", value))}
-            />
           ) : view === "targets" ? (
             <section
               className="editor-column editor-stack food-page-editor food-target-editor"
               aria-label="Nutrition targets"
             >
-              <Link className="food-editor-back" href={url("day")}>
-                <ArrowLeft size={18} aria-hidden="true" />
-                Back to Today
-              </Link>
-              <PageHeading
-                level={2}
-                title="Nutrition targets"
-                description="Choose your daily targets. Leave a field blank to track without a target."
-              />
               <NutritionGoalsEditor
+                date={date}
                 onSaved={() => router.push(url("day"))}
                 onCancel={() => router.push(url("day"))}
               />
@@ -338,11 +358,6 @@ function FoodWorkspace({
                         router.push(url("day", savedDate));
                     }}
                   />
-                  <div className="food-log-tools">
-                    <Link className="button" href={url("history")}>
-                      Search past entries
-                    </Link>
-                  </div>
                 </section>
               </div>
               <aside
@@ -377,30 +392,39 @@ function FoodWorkspace({
             <FoodsLibrary date={date} />
           ) : view === "history" ? (
             <div className="form-stack">
-              <Link className="text-button" href={url("day")}>
-                Back to Today
-              </Link>
-              <p className="muted">
-                Copy an entry to{" "}
-                {formatDate(date, {
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                })}
-                , or choose another time when logging.
-              </p>
+              <div className="section-heading">
+                <h2>History</h2>
+                <Link className="button" href={url("day")}>
+                  View day
+                </Link>
+              </div>
+              <section
+                className="panel form-stack"
+                aria-label="Nutrition for selected day"
+              >
+                <h3>
+                  {formatDate(date, {
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </h3>
+                {q.isPending ? (
+                  <Loading />
+                ) : q.error && !q.data ? (
+                  <ErrorState error={q.error} retry={() => void q.refetch()} />
+                ) : (
+                  q.data && <FoodNutrition daily={q.data} />
+                )}
+                {q.error && q.data && (
+                  <ErrorState error={q.error} retry={() => void q.refetch()} />
+                )}
+              </section>
               <FoodHistory {...actions} />
             </div>
           ) : (
             <div className="food-saved-area form-stack">
-              <FoodLibrary
-                createMealHref={`/food/meals/new?date=${date}`}
-                onEdit={(food) =>
-                  router.push(`/food/meals/${food.id}/edit?date=${date}`)
-                }
-                onLog={(food) => setModal({ type: "log", food })}
-                onSchedule={(food) => setSchedule({ food })}
-              />
+              <FoodLibrary date={date} />
             </div>
           )}
         </div>
@@ -416,6 +440,16 @@ function FoodWorkspace({
         >
           {dayPanel}
         </Dialog>
+      )}
+      {shopSchedule && (
+        <CalendarGroceryScheduler
+          context={{ date, timezone }}
+          onClose={() => setShopSchedule(false)}
+          onScheduled={(result) => {
+            setShopSchedule(false);
+            router.push(url("groceries", result.date));
+          }}
+        />
       )}
       {schedule && (
         <MealScheduler
@@ -450,6 +484,7 @@ function FoodWorkspace({
               date={date}
               initialFood={modal.food}
               initialCatalogue={modal.catalogue}
+              initialAmount={modal.amount}
               initialMeal={modal.mealType}
               entry={modal.entry}
               repeat={modal.repeat}

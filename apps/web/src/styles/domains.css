@@ -101,7 +101,7 @@
   border-bottom: 0;
   padding-bottom: 0;
 }
-.goal-card h3 {
+.goal-card h2 {
   font-size: var(--text-section);
   margin: var(--space-4) 0;
 }

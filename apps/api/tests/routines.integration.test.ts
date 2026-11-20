@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import request from "supertest";
 import { testApp, commandHeaders, origin } from "./helpers.js";
 
-const { app, signUp } = testApp();
+const { app, signUp } = testApp("core");
 function client(cookie: string) {
   const root = "/api/v1/routines";
   return {

@@ -56,7 +56,9 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
     await page.setViewportSize({ width: 320, height: 740 });
   await seed(page);
   await page.goto("/food?view=meals&date=2026-11-07");
+  await page.getByRole("link", { name: "Oat bowl", exact: true }).click();
   await page
+    .getByRole("region", { name: "Meal details", exact: true })
     .getByRole("button", { name: "Schedule meal", exact: true })
     .click();
   let dialog = page.getByRole("dialog", { name: "Schedule meal", exact: true });
@@ -97,7 +99,7 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
     .getByRole("button", { name: "Log as eaten", exact: true })
     .click();
   dialog = page.getByRole("dialog", { name: "Log planned meal", exact: true });
-  await dialog.getByLabel("Portions", { exact: true }).fill("1.5");
+  await dialog.getByLabel("Amount", { exact: true }).fill("1.5");
   const preview = dialog.getByRole("region", {
     name: "Nutrition for this entry",
   });
@@ -106,9 +108,7 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
   await dialog
     .getByText("Adjust ingredient amounts for this entry", { exact: true })
     .click();
-  await dialog
-    .getByLabel("Servings of Oats (100 g each)", { exact: true })
-    .fill("2");
+  await dialog.getByLabel("Amount of Oats", { exact: true }).fill("200");
   await expect(preview).toContainText("600 kcal");
   expect(
     (await new AxeBuilder({ page }).include("dialog").analyze()).violations,
@@ -154,9 +154,7 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
   await expect(summary).toContainText("600 kcal");
   await page.getByRole("button", { name: "Edit entry", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Edit food entry", exact: true });
-  await dialog
-    .getByLabel("Number of servings (1 serving each)", { exact: true })
-    .fill("1");
+  await dialog.getByLabel("Amount", { exact: true }).fill("1");
   await expect(
     dialog.getByRole("region", { name: "Nutrition for this entry" }),
   ).toContainText("400 kcal");
@@ -285,9 +283,7 @@ test("daily totals and entries remain available when a refresh fails", async ({
     name: "Edit food entry",
     exact: true,
   });
-  await dialog
-    .getByLabel("Number of servings (1 serving each)", { exact: true })
-    .fill("2");
+  await dialog.getByLabel("Amount", { exact: true }).fill("2");
   await dialog.getByRole("button", { name: "Save entry", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(

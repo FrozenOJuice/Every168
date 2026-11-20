@@ -2,7 +2,8 @@
 import { RetainedReadError } from "@/components/ui/retained-read-error";
 import { useFoodWritePending } from "./food-write-provider";
 import Link from "next/link";
-import { Disclosure } from "@/components/ui/disclosure";
+import { useSearchParams } from "next/navigation";
+import { mealLibraryContext } from "./food-links";
 import { SearchField } from "@/components/ui/search-field";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { useState } from "react";
@@ -12,25 +13,29 @@ import type { Food } from "@168hours/contracts";
 import { foodApi as api } from "./food-write-recovery";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
-import { FoodSourceNote } from "./food-source";
 import { MealPhoto, mealPhotoUrl } from "./meal-photo";
 import { number } from "@/lib/format";
-import { invalidateFood, nutrients } from "./food-shared";
-export function FoodLibrary({
-  onEdit,
-  onLog,
-  onSchedule,
-  createMealHref,
-}: {
-  createMealHref: string;
-  onEdit: (f: Food) => void;
-  onLog: (f: Food) => void;
-  onSchedule: (f: Food) => void;
-}) {
-  const [hasRecipe, setHasRecipe] = useState(false);
-  const [search, setSearch] = useState(""),
-    [archived, setArchived] = useState(false),
-    [favourite, setFavourite] = useState(false);
+import { invalidateFood } from "./food-shared";
+export function FoodLibrary({ date }: { date: string }) {
+  const params = useSearchParams();
+  const context = mealLibraryContext(date, params);
+  const [hasRecipe, setHasRecipe] = useState(
+    context.get("hasRecipe") === "true",
+  );
+  const [search, setSearch] = useState(context.get("search") ?? "");
+  const [archived, setArchived] = useState(context.get("archived") === "true");
+  const [favourite, setFavourite] = useState(
+    context.get("favourites") === "true",
+  );
+  const browsing = mealLibraryContext(
+    date,
+    new URLSearchParams({
+      search,
+      archived: String(archived),
+      favourites: String(favourite),
+      hasRecipe: String(hasRecipe),
+    }),
+  );
   const cache = useQueryClient();
   const writePending = useFoodWritePending();
   const q = useInfiniteQuery({
@@ -50,14 +55,9 @@ export function FoodLibrary({
   });
   const action = useCommand({
     mutationFn: (
-      { food, operation }: { food: Food; operation: "archive" | "favourite" },
+      { food }: { food: Food; operation: "favourite" },
       key: string,
-    ) =>
-      operation === "favourite"
-        ? api.favouriteFood(food.id, !food.favourite, food.version, key)
-        : food.archivedAt
-          ? api.restoreFood(food.id, food.version, key)
-          : api.archiveFood(food.id, food.version, key),
+    ) => api.favouriteFood(food.id, !food.favourite, food.version, key),
     onSuccess: () => invalidateFood(cache),
   });
   return (
@@ -66,7 +66,7 @@ export function FoodLibrary({
         <h2>Meals</h2>
         <Link
           className="button primary"
-          href={createMealHref}
+          href={`/food/meals/new?${browsing}`}
           aria-disabled={writePending}
           onClick={(event) => {
             if (writePending) event.preventDefault();
@@ -120,9 +120,25 @@ export function FoodLibrary({
           {q
             .data!.pages.flatMap((p) => p.items)
             .map((f) => (
-              <article className="panel form-stack" key={f.id}>
-                <div className="row between">
-                  <h3>{f.name}</h3>
+              <article
+                className="panel form-stack foods-library-card"
+                key={f.id}
+                aria-label={f.name}
+              >
+                <div className="foods-card-heading">
+                  <h3>
+                    <Link
+                      className="foods-card-link"
+                      href={`/food/meals/${f.id}?${browsing}`}
+                      aria-disabled={writePending || action.isPending}
+                      onClick={(event) => {
+                        if (writePending || action.isPending)
+                          event.preventDefault();
+                      }}
+                    >
+                      {f.name}
+                    </Link>
+                  </h3>
                   <TooltipButton
                     className="icon-button food-favourite"
                     tooltip={
@@ -147,93 +163,23 @@ export function FoodLibrary({
                 {f.hasPhoto && (
                   <MealPhoto src={mealPhotoUrl(f)} name={f.name} />
                 )}
-                {f.recipe && (
-                  <span className="food-kind-label">Has recipe</span>
-                )}
-                <p className="muted">
-                  {f.recipe
-                    ? `${number(f.yieldServings)} portions per batch`
-                    : "1 meal"}
+                <p className="foods-card-metadata">
+                  {f.ingredients.length}{" "}
+                  {f.ingredients.length === 1 ? "ingredient" : "ingredients"}
+                  {f.recipe ? " · Recipe" : ""}
+                  {f.yieldServings > 1
+                    ? ` · Makes ${number(f.yieldServings)} portions`
+                    : ""}
+                  {f.archivedAt ? " · Archived" : ""}
                 </p>
-                <p>
-                  {f.calories === null
-                    ? "Calories unknown"
-                    : `${number(f.calories)} kcal per serving`}
+                <p className="foods-card-energy">
+                  <strong>
+                    {f.calories === null
+                      ? "Calories unknown"
+                      : `${number(f.calories)} kcal`}
+                  </strong>
+                  <span>per portion</span>
                 </p>
-                <Disclosure label="Details and nutrition">
-                  <FoodSourceNote source={f.source} />
-                  <dl className="food-nutrients">
-                    {nutrients.map(([key, label, unit]) => (
-                      <div key={key}>
-                        <dt>{label}</dt>
-                        <dd>
-                          {f[key] === null
-                            ? "Unknown"
-                            : `${number(f[key])} ${unit}`}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {f.ingredients.length > 0 && (
-                    <>
-                      <p>
-                        Ingredients for the{" "}
-                        {f.recipe ? "full batch" : "whole meal"}:
-                      </p>
-                      <ul>
-                        {f.ingredients.map((i, index) => (
-                          <li key={index}>
-                            {i.name} · {number(i.quantity)} × {i.servingAmount}{" "}
-                            {i.servingUnit}
-                            <FoodSourceNote source={i.source} />
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                  {f.notes && <p className="food-instructions">{f.notes}</p>}
-                  {f.recipe?.instructions && (
-                    <ol className="food-instructions">
-                      {(f.recipe.steps ?? [f.recipe.instructions]).map(
-                        (step, index) => (
-                          <li key={index}>{step}</li>
-                        ),
-                      )}
-                    </ol>
-                  )}
-                </Disclosure>
-                <div className="food-card-actions food-meal-actions">
-                  <button
-                    className="button primary"
-                    disabled={writePending || !!f.archivedAt}
-                    onClick={() => onLog(f)}
-                  >
-                    Log meal
-                  </button>
-                  <button
-                    className="button"
-                    disabled={writePending || !!f.archivedAt}
-                    onClick={() => onSchedule(f)}
-                  >
-                    Schedule meal
-                  </button>
-                  <button
-                    className="button"
-                    disabled={writePending}
-                    onClick={() => onEdit(f)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="button"
-                    disabled={writePending || action.isPending}
-                    onClick={() =>
-                      action.mutate({ food: f, operation: "archive" })
-                    }
-                  >
-                    {f.archivedAt ? "Restore" : "Archive"}
-                  </button>
-                </div>
               </article>
             ))}
         </div>

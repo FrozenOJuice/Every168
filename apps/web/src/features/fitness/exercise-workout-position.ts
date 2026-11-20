@@ -1,4 +1,8 @@
 "use client";
+import {
+  workspaceScrollTop,
+  scrollWorkspaceTo,
+} from "@/features/workspace/workspace-scroll";
 import { useEffect, useRef, type RefObject } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -32,7 +36,7 @@ export function saveExerciseWorkoutPosition(
       exerciseReturnPositionKey(userId, exerciseId, workoutId),
       JSON.stringify({
         pathname,
-        page: window.scrollY,
+        page: workspaceScrollTop(),
         pane: link.closest(".fitness-primary-pane")?.scrollTop ?? 0,
         reference: Math.max(0, reference),
       }),
@@ -78,7 +82,7 @@ export function useRestoreExerciseWorkoutPosition(
           root.current
             ?.closest(".fitness-primary-pane")
             ?.scrollTo({ top: saved.data.pane, behavior: "instant" });
-          window.scrollTo({ top: saved.data.page, behavior: "instant" });
+          scrollWorkspaceTo(saved.data.page);
           const references = root.current?.querySelectorAll<HTMLElement>(
             `[data-workout-reference="${workoutId}"]`,
           );

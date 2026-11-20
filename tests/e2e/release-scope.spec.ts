@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { openSection } from "./helpers/navigation";
 import AxeBuilder from "@axe-core/playwright";
 
 test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished areas stay unavailable", async ({
@@ -9,6 +10,8 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     info.config.metadata.releaseScope !== "core",
     "Run with playwright.release.config.ts for the first-release boundary.",
   );
+  if (info.project.name === "phone")
+    await page.setViewportSize({ width: 320, height: 740 });
   const signup = await page.request.post("/api/__test/register", {
     headers: { Origin: "http://localhost:3100" },
     data: {
@@ -23,12 +26,125 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     name: "Main navigation",
     exact: true,
   });
-  await expect(navigation.getByRole("link")).toHaveText([
+  const initialViewport = page.viewportSize()!;
+  const compactNavigation = initialViewport.width <= 900;
+  const sections = [
     "Calendar",
     "Fitness",
     "Food",
     "Tasks",
-  ]);
+    "Routines",
+    "Sleep",
+    "Goals",
+  ];
+  await expect(navigation.getByRole("link")).toHaveText(
+    compactNavigation ? sections.slice(0, 4) : sections,
+  );
+  if (compactNavigation) {
+    const more = navigation.getByRole("button", { name: "More", exact: true });
+    await more.click();
+    const menu = page.getByRole("dialog", { name: "More", exact: true });
+    await expect(menu.getByRole("link")).toHaveText(sections.slice(4));
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.screenshot({ path: info.outputPath("mobile-more.png") });
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await more.click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(menu).toHaveCount(0);
+    await expect(navigation.getByRole("link")).toHaveText(sections);
+    await page.setViewportSize(initialViewport);
+    await expect(more).toBeVisible();
+  }
+  await openSection(page, "Sleep");
+  await expect(
+    page.getByRole("heading", { name: "Sleep", exact: true }),
+  ).toBeVisible();
+  if (compactNavigation) {
+    await expect(
+      navigation.getByRole("button", { name: "More", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+    await navigation.getByRole("button", { name: "More", exact: true }).click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "More", exact: true })
+        .getByRole("link", { name: "Sleep", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+  } else
+    await expect(
+      navigation.getByRole("link", { name: "Sleep", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByText("Sleep tracking isn’t available yet.", { exact: true }),
+  ).toBeVisible();
+  expect(await navigation.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+    true,
+  );
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.screenshot({ path: info.outputPath("sleep-section.png") });
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Sleep", exact: true }),
+  ).toBeVisible();
+  await openSection(page, "Goals");
+  if (!compactNavigation)
+    await expect(
+      navigation.getByRole("link", { name: "Goals", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Add goal", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Goal title", { exact: true })
+    .fill("Read a book");
+  await page.getByRole("button", { name: "Create goal", exact: true }).click();
+  const goal = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: "Read a book", exact: true }),
+  });
+  await expect(goal).toBeVisible();
+  await goal.getByRole("button", { name: "Complete", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Goal status" })
+    .getByRole("button", { name: "completed", exact: true })
+    .click();
+  await goal.getByRole("button", { name: "Reopen", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Goal status" })
+    .getByRole("button", { name: "active", exact: true })
+    .click();
+  await page.reload();
+  await expect(goal).toBeVisible();
+  await page.screenshot({ path: info.outputPath("goals-section.png") });
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await navigation.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+    true,
+  );
+  if (info.project.name === "phone") {
+    await page.goto("/food/meals/new");
+    await page
+      .getByLabel("Meal name", { exact: true })
+      .fill("Retained meal idea");
+    await openSection(page, "Goals");
+    await page
+      .getByRole("button", { name: "Keep editing", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "More", exact: true })
+      .getByRole("button", { name: "Close dialog", exact: true })
+      .click();
+    await expect(page.getByLabel("Meal name", { exact: true })).toHaveValue(
+      "Retained meal idea",
+    );
+    await openSection(page, "Goals");
+    await page
+      .getByRole("button", { name: "Discard changes", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Goals", exact: true }),
+    ).toBeVisible();
+  }
+  await page.goto("/?date=2026-10-27&view=day");
   await expect(page.locator(".assistant-launcher")).toHaveCount(0);
   await expect(page.locator(".slot-quick-add")).toHaveCount(24);
   await page
@@ -80,7 +196,7 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     page
       .getByRole("navigation", { name: "Food navigation", exact: true })
       .getByRole("link"),
-  ).toHaveText(["Today", "Meals", "Foods"]);
+  ).toHaveText(["Today", "Meals", "Foods", "Groceries", "History"]);
   for (const resource of [
     "foods",
     "food-catalogue?search=oats",
@@ -95,20 +211,20 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     page
       .getByRole("navigation", { name: "Tasks views", exact: true })
       .getByRole("link"),
-  ).toHaveText(["Inbox", "Today", "Upcoming", "All tasks", "Projects"]);
+  ).toHaveText(["Tasks", "Projects"]);
   await expect(
-    page.getByLabel("Quick task title", { exact: true }),
+    page.getByRole("link", { name: "New task", exact: true }),
   ).toBeVisible();
   for (const resource of [
     "tasks?date=2026-10-27&view=all",
+    "goals",
+    "routines",
     "task-projects",
     "tasks/day-links?date=2026-10-27",
   ])
     expect((await page.request.get(`/api/v1/${resource}`)).status()).toBe(200);
   for (const path of [
     "/assistant",
-    "/goals",
-    "/routines",
     "/unscheduled",
     "/fitness/programs",
     "/fitness/programs/new",
@@ -123,8 +239,6 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
   }
   for (const path of [
     "dashboard",
-    "goals",
-    "routines",
     "calendar/backlog",
     "calendar/search?kind=unscheduled",
     "cardio-activities",
@@ -282,7 +396,6 @@ test("normal Calendar opens task plans and recorded task time through the restor
   };
   const task = await post("tasks", {
     title: "Restored task work",
-    inbox: false,
     plannedDate: "2026-10-27",
   });
   await post(
@@ -315,7 +428,7 @@ test("normal Calendar opens task plans and recorded task time through the restor
   ).toBeVisible();
   await plan.getByRole("link", { name: "Open task", exact: true }).click();
   await expect(
-    page.getByRole("dialog", { name: "Task details", exact: true }),
+    page.getByRole("region", { name: "Task details", exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`task=${task.id}`));
   await page.goto("/?date=2026-10-27&view=day");
@@ -330,7 +443,7 @@ test("normal Calendar opens task plans and recorded task time through the restor
     record.getByRole("link", { name: "Open task", exact: true }),
   ).toBeVisible();
   await record.getByRole("link", { name: "Open task", exact: true }).click();
-  const detail = page.getByRole("dialog", {
+  const detail = page.getByRole("region", {
     name: "Task details",
     exact: true,
   });

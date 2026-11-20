@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { foodView } from "./helpers/food-navigation";
-test("Food exposes Today and Meals with one shared dated Calendar panel", async ({
+test("Food exposes its five destinations with one shared dated Calendar panel", async ({
   page,
 }, info) => {
   await page.request.post("/api/__test/register", {
@@ -17,9 +17,15 @@ test("Food exposes Today and Meals with one shared dated Calendar panel", async 
     name: "Food navigation",
     exact: true,
   });
-  await expect(nav.getByRole("link")).toHaveText(["Today", "Meals", "Foods"]);
+  await expect(nav.getByRole("link")).toHaveText([
+    "Today",
+    "Meals",
+    "Foods",
+    "Groceries",
+    "History",
+  ]);
   await expect(
-    page.getByRole("link", { name: /^(Planner|Groceries)$/ }),
+    page.getByRole("link", { name: "Planner", exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByRole("region", { name: "Daily nutrition", exact: true }),
@@ -35,11 +41,11 @@ test("Food exposes Today and Meals with one shared dated Calendar panel", async 
     await foodView(page, section);
     await expect(page).toHaveURL(/date=2026-10-23/);
   }
-  await foodView(page, "Search past entries");
+  await foodView(page, "History");
   await expect(
-    page.getByRole("heading", { name: "Search past entries", exact: true }),
+    page.getByRole("heading", { name: "History", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Back to Today", exact: true }).click();
+  await page.getByRole("link", { name: "View day", exact: true }).click();
   if (info.project.name !== "desktop")
     await page.getByRole("button", { name: "Day", exact: true }).click();
   const panel =

@@ -1,4 +1,8 @@
 "use client";
+import { FullNutrition } from "./full-nutrition";
+import { foodMultiplier } from "./food-amount";
+import { FoodMeasureValue } from "./food-measure-value";
+import type { FoodAmount } from "./food-amount";
 import { canNavigateAway } from "@/lib/use-unsaved-changes";
 import { ChoiceSelectField } from "@/components/ui/choice-select";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -11,7 +15,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   foodInput,
   foodEntryUpdate,
-  foodQuantity,
   type FoodSelection,
   type MealPlan,
   type CatalogueFood,
@@ -39,6 +42,7 @@ export function FoodLog({
   date,
   initialFood,
   initialCatalogue,
+  initialAmount,
   initialMeal,
   plannedMeal,
   entry,
@@ -48,6 +52,7 @@ export function FoodLog({
   date: string;
   initialFood?: Food;
   initialCatalogue?: CatalogueFood;
+  initialAmount?: FoodAmount;
   initialMeal?: FoodEntry["mealType"];
   plannedMeal?: MealPlan;
   entry?: FoodEntry;
@@ -124,6 +129,11 @@ export function FoodLog({
       date={date}
       food={food}
       catalogue={catalogue}
+      initialAmount={
+        selection?.food.id === (initialCatalogue ?? initialFood)?.id
+          ? initialAmount
+          : undefined
+      }
       initialMeal={initialMeal}
       plannedMeal={plannedMeal}
       entry={entry ?? recent}
@@ -148,6 +158,7 @@ function FoodLogForm({
   date,
   food,
   catalogue,
+  initialAmount,
   initialMeal,
   plannedMeal,
   entry,
@@ -160,6 +171,7 @@ function FoodLogForm({
   date: string;
   food?: Food;
   catalogue?: CatalogueFood;
+  initialAmount?: FoodAmount;
   initialMeal?: FoodEntry["mealType"];
   plannedMeal?: MealPlan;
   entry?: FoodEntry;
@@ -173,38 +185,84 @@ function FoodLogForm({
   const cache = useQueryClient();
   const writePending = useFoodWritePending();
   const [adjustOpen, setAdjustOpen] = useState(false);
-  const recordedCatalogue = !!entry?.catalogueId;
+  const sourceBasis = entry?.servingAmountSnapshot ?? food?.servingAmount ?? 1;
+  const sourceUnit = entry?.servingUnitSnapshot ?? food?.servingUnit ?? "item";
   const recorded =
     entry && !repeat ? entry.consumedAt : plannedMeal?.scheduledAt;
-  const schema = z.object({
-    quantity: z
-      .number()
-      .finite()
-      .positive()
-      .max(catalogue || recordedCatalogue ? 100000 : 1000),
-    portionId: z.string().default("g"),
-    mealType: foodEntryUpdate.shape.mealType,
-    at: localTimeField(timezone, recorded),
-    ingredientQuantities: z.array(foodQuantity).optional(),
-    food: foodInput.omit({ favourite: true }).optional(),
-  });
+  const schema = z
+    .object({
+      quantity: z
+        .number()
+        .finite()
+        .positive()
+        .max(catalogue ? 100000 : 100000000),
+      portionId: z.string().default("g"),
+      mealType: foodEntryUpdate.shape.mealType,
+      at: localTimeField(timezone, recorded),
+      ingredientQuantities: z
+        .array(z.number().finite().positive().max(100000000))
+        .optional(),
+      food: foodInput.omit({ favourite: true }).optional(),
+    })
+    .superRefine((v, ctx) => {
+      if (
+        catalogue &&
+        !logNutritionPreview({
+          catalogue,
+          quantity: v.quantity,
+          portionId: v.portionId,
+        })
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["quantity"],
+          message: "Enter an amount within the supported limit.",
+        });
+      if (
+        !catalogue &&
+        foodMultiplier(
+          v.quantity,
+          quick ? (v.food?.servingAmount ?? 1) : sourceBasis,
+        ) === undefined
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["quantity"],
+          message: "Enter a positive amount within the supported limit.",
+        });
+      v.ingredientQuantities?.forEach((value, index) => {
+        if (
+          foodMultiplier(
+            value,
+            food?.ingredients[index]?.servingAmount ?? 1,
+          ) === undefined
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["ingredientQuantities", index],
+            message: "Enter an amount within the supported limit.",
+          });
+      });
+    });
   const form = useZodForm(schema, {
     quantity: entry
-      ? entry.quantity * (recordedCatalogue ? entry.servingAmountSnapshot : 1)
+      ? entry.quantity * sourceBasis
       : catalogue
-        ? 100
-        : (plannedMeal?.quantity ?? 1),
-    portionId: "g",
+        ? (initialAmount?.quantity ?? catalogue.servingAmount)
+        : (initialAmount?.quantity ?? plannedMeal?.quantity ?? 1) * sourceBasis,
+    portionId: initialAmount?.portionId ?? "g",
     mealType: initialMeal ?? entry?.mealType ?? "other",
     at: recorded
       ? instantToLocalInput(recorded, timezone)
       : timeForLogDate(date, timezone),
-    ingredientQuantities: food?.ingredients.map((i) => i.quantity),
+    ingredientQuantities: food?.ingredients.map(
+      (i) => i.quantity * i.servingAmount,
+    ),
     food: quick
       ? {
           name: "",
           servingAmount: 1,
-          servingUnit: "serving",
+          servingUnit: "item",
           calories: null,
           proteinG: null,
           carbsG: null,
@@ -214,25 +272,37 @@ function FoodLogForm({
       : undefined,
   });
   const values = useWatch({ control: form.control });
+  const basis = quick ? (values.food?.servingAmount ?? 1) : sourceBasis;
+  const selectedMeasure = values.portionId ?? "g";
+  const unit = quick ? (values.food?.servingUnit ?? "item") : sourceUnit;
+  const ingredientQuantities = values.ingredientQuantities?.map(
+    (value, index) =>
+      foodMultiplier(value, food?.ingredients[index]?.servingAmount ?? 1),
+  );
   const preview = logNutritionPreview({
     ...values,
+    quantity: catalogue
+      ? values.quantity
+      : foodMultiplier(values.quantity, basis),
+    ingredientQuantities,
     quickFood: values.food,
     food,
     catalogue,
     entry,
   });
   useFoodDirty(form.formState.isDirty);
-  const amount = food?.servingAmount ?? entry?.servingAmountSnapshot ?? 1,
-    unit = food?.servingUnit ?? entry?.servingUnitSnapshot ?? "serving";
   return (
     <Form
       form={form}
       disabled={writePending}
       onSubmit={async (v, key) => {
         const input = {
-          quantity: recordedCatalogue
-            ? v.quantity / entry!.servingAmountSnapshot
-            : v.quantity,
+          quantity: catalogue
+            ? v.quantity
+            : foodMultiplier(
+                v.quantity,
+                quick ? (v.food?.servingAmount ?? 1) : sourceBasis,
+              )!,
           mealType: v.mealType,
           consumedAt:
             recorded && v.at === instantToLocalInput(recorded, timezone)
@@ -245,7 +315,13 @@ function FoodLogForm({
               {
                 ...input,
                 foodVersion: food!.version,
-                ingredientQuantities: v.ingredientQuantities,
+                ingredientQuantities: v.ingredientQuantities?.map(
+                  (value, index) =>
+                    foodMultiplier(
+                      value,
+                      food!.ingredients[index]!.servingAmount,
+                    )!,
+                ),
               },
               plannedMeal.version,
               key,
@@ -272,7 +348,15 @@ function FoodLogForm({
                       foodId: food!.id,
                       foodVersion: food!.version,
                       ...(food!.ingredients.length > 0
-                        ? { ingredientQuantities: v.ingredientQuantities }
+                        ? {
+                            ingredientQuantities: v.ingredientQuantities?.map(
+                              (value, index) =>
+                                foodMultiplier(
+                                  value,
+                                  food!.ingredients[index]!.servingAmount,
+                                )!,
+                            ),
+                          }
                         : {}),
                     },
                     key,
@@ -287,7 +371,16 @@ function FoodLogForm({
         </button>
       )}
       {quick ? (
-        <FoodFields prefix="food." />
+        <FoodFields
+          prefix="food."
+          onAmountChange={(value) => {
+            if (
+              !form.getFieldState("quantity").isDirty &&
+              !form.getFieldState("quantity").isTouched
+            )
+              form.setValue("quantity", Number(value));
+          }}
+        />
       ) : (
         <h3>{food?.name ?? catalogue?.name ?? entry?.nameSnapshot}</h3>
       )}
@@ -310,37 +403,36 @@ function FoodLogForm({
           definition has changed.
         </p>
       )}
-      <Field
-        name="quantity"
-        label={
-          plannedMeal
-            ? "Portions"
-            : catalogue
-              ? "Amount eaten"
-              : recordedCatalogue
-                ? `Amount eaten (${entry!.servingUnitSnapshot})`
-                : quick
-                  ? "Number of servings"
-                  : `Number of servings (${amount} ${unit} each)`
-        }
-        type="number"
-        min="0.001"
-        max={catalogue || recordedCatalogue ? 100000 : 1000}
-        step="any"
-      />
-      {catalogue && (
-        <ChoiceSelectField
-          name="portionId"
-          label="Amount unit"
-          options={[
-            { value: "g", label: "Grams" },
-            ...catalogue.portions.map((p) => ({
-              value: p.id,
-              label: `${p.label} (${number(p.grams)} g)`,
-            })),
-          ]}
+      <div className="food-amount-controls">
+        <Field
+          name="quantity"
+          label="Amount"
+          type="number"
+          min="0.001"
+          max={catalogue ? 100000 : basis * 1000}
+          step="any"
         />
-      )}
+        {catalogue ? (
+          <ChoiceSelectField
+            name="portionId"
+            label="Measure"
+            options={catalogue.measures.map((p) => ({
+              value: p.id,
+              label: p.label,
+            }))}
+            onChange={(value) => {
+              if (value === selectedMeasure) return;
+              form.setValue(
+                "quantity",
+                value === "g" || value.startsWith("measure:ml:") ? 100 : 1,
+                { shouldDirty: true },
+              );
+            }}
+          />
+        ) : (
+          <FoodMeasureValue unit={unit} />
+        )}
+      </div>
       <ChoiceSelectField
         name="mealType"
         label="Meal label (optional)"
@@ -369,33 +461,41 @@ function FoodLogForm({
             . The saved definition stays unchanged.
           </p>
           {food.ingredients.map((i, index) => (
-            <Field
-              key={index}
-              name={`ingredientQuantities.${index}`}
-              label={`Servings of ${i.name} (${i.servingAmount} ${i.servingUnit} each)`}
-              type="number"
-              min="0.001"
-              max={1000}
-              step="any"
-            />
+            <div className="food-amount-controls" key={index}>
+              <Field
+                name={`ingredientQuantities.${index}`}
+                label={`Amount of ${i.name}`}
+                type="number"
+                min="0.001"
+                max={i.servingAmount * 1000}
+                step="any"
+              />
+              <FoodMeasureValue
+                unit={i.servingUnit}
+                label={`Measure for ${i.name}`}
+              />
+            </div>
           ))}
         </Disclosure>
       )}
       <section aria-label="Nutrition for this entry" className="form-stack">
         <h3>Nutrition for this entry</h3>
         {preview ? (
-          <dl className="food-nutrients">
-            {nutrients.map(([key, label, unit]) => (
-              <div key={key}>
-                <dt>{label}</dt>
-                <dd>
-                  {preview[key] === null
-                    ? "Unknown"
-                    : `${number(preview[key])} ${unit}`}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <>
+            <dl className="food-nutrients">
+              {nutrients.map(([key, label, unit]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {preview[key] === null
+                      ? "Unknown"
+                      : `${number(preview[key])} ${unit}`}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <FullNutrition values={preview} />
+          </>
         ) : (
           <p className="muted">Enter a valid amount to see nutrition.</p>
         )}

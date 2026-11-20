@@ -71,7 +71,11 @@ test("quick chat hands its draft and frozen workout context to Assistant and ret
   });
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).getByRole("link"),
-  ).toHaveText(["Calendar", "Fitness", "Food", "Tasks", "Assistant"]);
+  ).toHaveText(
+    (page.viewportSize()?.width ?? 1440) <= 900
+      ? ["Calendar", "Fitness", "Food", "Tasks"]
+      : ["Calendar", "Fitness", "Food", "Tasks", "Routines", "Sleep", "Goals"],
+  );
   await expect(launcher(page)).toBeVisible();
   const launchBox = (await launcher(page).boundingBox())!;
   const saveBox = (await page
@@ -135,9 +139,11 @@ test("quick chat hands its draft and frozen workout context to Assistant and ret
     "They don’t have this equipment.\nWhat could I substitute?",
   );
   await expect(context(page)).toContainText("Fitness · Workout editor");
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
   await expect(
     page.getByRole("link", { name: "Assistant", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
   await message(page).evaluate((element: HTMLTextAreaElement) => {
     element.focus();
     element.setSelectionRange(element.value.length, element.value.length);
@@ -358,11 +364,11 @@ test("context is pinned across navigation and can be explicitly replaced, remove
   await popup(page)
     .getByRole("button", { name: "Use current page", exact: true })
     .click();
-  await expect(context(page)).toContainText("Tasks · Inbox");
+  await expect(context(page)).toContainText("Tasks");
   await popup(page)
     .getByRole("button", { name: "Remove context", exact: true })
     .click();
-  await expect(context(page)).not.toContainText("Tasks · Inbox");
+  await expect(context(page)).not.toContainText("Tasks");
   await popup(page)
     .getByRole("link", { name: "Open in Assistant", exact: true })
     .click();
@@ -372,14 +378,14 @@ test("context is pinned across navigation and can be explicitly replaced, remove
   await page
     .getByRole("button", { name: "Add page context", exact: true })
     .click();
-  await expect(context(page)).toContainText("Tasks · Inbox");
+  await expect(context(page)).toContainText("Tasks");
   await expect(message(page)).toHaveValue("Keep this conversation context");
   await page
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Calendar", exact: true })
     .click();
   await launcher(page).click();
-  await expect(context(page)).toContainText("Tasks · Inbox");
+  await expect(context(page)).toContainText("Tasks");
   await popup(page)
     .getByRole("button", { name: "Use current page", exact: true })
     .click();

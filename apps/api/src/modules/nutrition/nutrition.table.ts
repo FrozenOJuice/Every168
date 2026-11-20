@@ -1,3 +1,4 @@
+import type { AdditionalNutrients } from "@168hours/domain-utils";
 import {
   pgTable,
   date,
@@ -37,6 +38,10 @@ export const foods = pgTable(
       enum: ["g", "ml", "item", "serving"],
     }).notNull(),
     calories: doublePrecision("calories"),
+    additionalNutrients: jsonb("additional_nutrients")
+      .$type<AdditionalNutrients>()
+      .notNull()
+      .default({}),
     favourite: boolean("favourite").notNull().default(false),
     kind: text("kind", { enum: ["food", "meal"] })
       .notNull()
@@ -51,6 +56,7 @@ export const foods = pgTable(
     recipe: jsonb("recipe").$type<{
       instructions: string | null;
       steps?: string[];
+      stepIngredients?: string[][];
       yieldServings: number;
     }>(),
     proteinG: doublePrecision("protein_g"),
@@ -60,6 +66,10 @@ export const foods = pgTable(
     archivedAt: instant("archived_at"),
   },
   (t) => [
+    check(
+      "food_additional_nutrients_valid",
+      sql`nutrition_values_valid(${t.additionalNutrients})`,
+    ),
     check(
       "food_brand_bounds",
       sql`${t.brand} is null or char_length(btrim(${t.brand})) between 1 and 120`,
@@ -74,7 +84,7 @@ export const foods = pgTable(
     ),
     check(
       "food_preparation_bounds",
-      sql`${t.kind} in ('food','meal') and ${t.yieldServings} between 1 and 1000 and char_length(${t.notes})<=4000 and jsonb_typeof(${t.ingredients})='array' and jsonb_array_length(${t.ingredients})<=50 and ((${t.kind}='food' and jsonb_array_length(${t.ingredients})=0 and ${t.recipe} is null and ${t.yieldServings}=1) or (${t.kind}='meal' and jsonb_array_length(${t.ingredients})>0 and ${t.servingAmount}=1 and ${t.servingUnit}='serving' and ((${t.recipe} is null and ${t.yieldServings}=1) or (${t.recipe} is not null and jsonb_typeof(${t.recipe})='object' and ${t.recipe} ? 'yieldServings' and jsonb_typeof(${t.recipe}->'yieldServings')='number' and (${t.recipe}->>'yieldServings')::numeric=${t.yieldServings} and ${t.recipe} ? 'instructions' and (${t.recipe}->'instructions'='null'::jsonb or (jsonb_typeof(${t.recipe}->'instructions')='string' and char_length(${t.recipe}->>'instructions')<=4000))))))`,
+      sql`${t.kind} in ('food','meal') and ${t.yieldServings} between 1 and 1000 and char_length(${t.notes})<=4000 and jsonb_typeof(${t.ingredients})='array' and jsonb_array_length(${t.ingredients})<=50 and ((${t.kind}='food' and jsonb_array_length(${t.ingredients})=0 and ${t.recipe} is null and ${t.yieldServings}=1) or (${t.kind}='meal' and ${t.servingAmount}=1 and ${t.servingUnit}='serving' and ((${t.recipe} is null and ${t.yieldServings}=1) or (${t.recipe} is not null and jsonb_typeof(${t.recipe})='object' and ${t.recipe} ? 'yieldServings' and jsonb_typeof(${t.recipe}->'yieldServings')='number' and (${t.recipe}->>'yieldServings')::numeric=${t.yieldServings} and ${t.recipe} ? 'instructions' and (${t.recipe}->'instructions'='null'::jsonb or (jsonb_typeof(${t.recipe}->'instructions')='string' and char_length(${t.recipe}->>'instructions')<=4000))))))`,
     ),
     check(
       "foods_revision",
@@ -111,6 +121,10 @@ export const foodEntries = pgTable(
     servingAmountSnapshot: doublePrecision("serving_amount_snapshot").notNull(),
     servingUnitSnapshot: text("serving_unit_snapshot").notNull(),
     caloriesSnapshot: doublePrecision("calories_snapshot"),
+    additionalNutrientsSnapshot: jsonb("additional_nutrients_snapshot")
+      .$type<AdditionalNutrients>()
+      .notNull()
+      .default({}),
     kindSnapshot: text("kind_snapshot", { enum: ["food", "meal", "recipe"] })
       .notNull()
       .default("food"),
@@ -127,6 +141,10 @@ export const foodEntries = pgTable(
     fiberGSnapshot: doublePrecision("fiber_g_snapshot"),
   },
   (t) => [
+    check(
+      "food_entry_additional_nutrients_valid",
+      sql`nutrition_values_valid(${t.additionalNutrientsSnapshot})`,
+    ),
     check(
       "food_reference_exclusive",
       sql`${t.foodId} is null or ${t.catalogueId} is null`,
@@ -168,11 +186,12 @@ export const nutritionGoals = pgTable(
     proteinG: doublePrecision("protein_g"),
     carbsG: doublePrecision("carbs_g"),
     fatG: doublePrecision("fat_g"),
+    fiberG: doublePrecision("fiber_g"),
   },
   (t) => [
     check(
       "nutrition_goals_bounds",
-      sql`${t.version}>0 and ${t.calories}>0 and ${t.calories}<=100000 and ${t.proteinG}>0 and ${t.proteinG}<=100000 and ${t.carbsG}>0 and ${t.carbsG}<=100000 and ${t.fatG}>0 and ${t.fatG}<=100000`,
+      sql`${t.version}>0 and ${t.calories}>0 and ${t.calories}<=100000 and ${t.proteinG}>0 and ${t.proteinG}<=100000 and ${t.carbsG}>0 and ${t.carbsG}<=100000 and ${t.fatG}>0 and ${t.fatG}<=100000 and ${t.fiberG}>0 and ${t.fiberG}<=100000`,
     ),
   ],
 );

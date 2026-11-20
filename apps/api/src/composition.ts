@@ -1,3 +1,5 @@
+import { groceryTripsService } from "./modules/nutrition/grocery-trips.service.js";
+import { groceryTripsRepository } from "./modules/nutrition/grocery-trips.repository.js";
 import { groceriesService } from "./modules/nutrition/groceries.service.js";
 import { groceriesRepository } from "./modules/nutrition/groceries.repository.js";
 import { accountSecurityRepository } from "./modules/identity/account-security.repository.js";
@@ -92,15 +94,19 @@ export function compose(
       capture: async (u, id, context) => [
         ...(await exercises.capturePlanLinks(u, id, context)),
         ...(await tasks.capturePlanLinks(u, id, context)),
+        ...(await groceryTrips.capturePlanLinks(u, id, context)),
       ],
       restore: async (u, id, links, context) => {
         await exercises.restorePlanLinks(
           u,
           id,
-          links.filter((x) => x.kind !== "task-schedule"),
+          links.filter(
+            (x) => x.kind !== "task-schedule" && x.kind !== "grocery-trip",
+          ),
           context,
         );
         await tasks.restorePlanLinks(u, id, links, context);
+        await groceryTrips.restorePlanLinks(u, id, links, context);
       },
     },
   );
@@ -141,6 +147,10 @@ export function compose(
     calendarSearchRepository(db),
     identity,
     features.unscheduled,
+  );
+  const groceryTrips = groceryTripsService(
+    groceryTripsRepository(db),
+    planning,
   );
   const groceries = groceriesService(groceriesRepository(db), identity);
   const nutrition = nutritionService(
@@ -285,6 +295,7 @@ export function compose(
     cardio,
     nutrition,
     groceries,
+    groceryTrips,
     hydration,
     body,
     goals,

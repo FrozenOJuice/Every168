@@ -1,5 +1,26 @@
 # 168Hours — Core-First Build Specification
 
+**Owner-approved extensible Food nutrition (November 8, 2026):** Keep five primary summary nutrients over one extensible registry of names, units and groups. Expose available CNF nutrition, let custom foods add nutrients through a nutrition-label editor, and preserve additional nutrients in meal/entry snapshots and timezone-correct daily totals. Reuse grouped Full nutrition across Food read surfaces and keep brand/restaurant in optional details. Preserve private ownership, revisions, exact retries, unknown/zero distinctions and historical records. Verify and document, then stop for review without commit, push or deployment.
+
+
+**Owner-approved seven-section navigation (November 7, 2026):** Move Routines from Tasks into main navigation. Cap desktop domains at Calendar, Fitness, Food, Tasks, Routines, Sleep and Goals; mobile shows the first four and More for the remaining three. Preserve real-link navigation, active states, keyboard access and draft protection. Keep Settings/account controls and preview Assistant access outside the seven domains; retain old Routines links with a redirect. Verify/document, then stop without commit, push or deployment.
+
+
+**Owner-approved Goals restoration (November 7, 2026):** Enable retained Goals in normal startup as its own main-navigation section, including its existing authenticated page and APIs. Preserve private goal/category references, revisions and existing creation, editing, statuses and complete/reopen actions. No new goal model, metrics or cross-domain automation; verify and document, then stop without commit, push or deployment.
+
+
+**Owner-approved Sleep starting section (November 7, 2026):** Add Sleep to main desktop/mobile navigation with an authenticated starting page using shared UI. This is a placeholder only; no sleep records, scheduling, metrics, API or database additions. Verify navigation and document the limitation, then stop without commit, push or deployment.
+
+
+**Owner-approved Routines restoration (November 7, 2026):** Enable retained Routines in normal develop startup, including Tasks navigation, the direct page and authenticated APIs. Preserve private ordered checklists, progress, completion counts and revision/idempotency handling. No new habit tracking, Calendar activity or redesign; verify and document, then stop without commit, push or deployment.
+
+
+**Owner-approved Food Planner refinement (November 7, 2026):** Simplify Planner's hierarchy, weekly layout, meal actions and empty days using shared UI roles. Preserve existing scheduling, recurrence, recovery, dates and the shared Day panel. Defer further meal-creator work. Verify and document the presentation pass, then stop for review without commit, push or deployment.
+
+
+**Owner-approved meal creator refinement (November 7, 2026):** Allow saving named meals before adding foods or preparation, with unknown nutrition for empty meals. Keep ingredient selection open for multiple additions, simplify its management controls, accept actual declared custom-food units, and show live per-portion nutrition. Remove Double batch: Makes defines yield without rewriting quantities. Add optional stable ingredient links to preparation steps that survive reorder/replacement and clear on removal. Preserve owner isolation, source snapshots, exact retries, shared UI and Day panel; prevent incomplete meals being silently omitted by grocery generation. Verify and document, then stop for review; no commit, push or deployment.
+
+
 **Owner-approved Food previews and details (November 7, 2026):** Use Today, Meals, Foods navigation order. Simplify Foods cards to name, star, source/brand and calories per serving, with clickable previews opening dedicated authenticated details pages. Put full existing nutrition, serving sizes, provenance, Log food/Add to meal and custom Edit/Archive actions on details. Use shared Back/title/star and semantic layout conventions. Preserve filters on Back, dated logging, shared Day navigation, owner isolation, revisions and exact-write recovery. No database/API changes, commit, push or deployment; stop after focused verification and documentation.
 
 **Owner-approved Foods library (November 7, 2026):** Add Foods beside Today and Meals, using the exercise library’s shared search, cards, source filters, favourites and creator conventions. Use one food format for generic foods, branded products and restaurant dishes, with optional brand/restaurant metadata. Catalogue foods remain shared/read-only with private favourites; custom foods stay editable/archivable. Offer Log food and Add to meal (new/existing draft), preserve verified serving quantities, unknown nutrition, historical snapshots, dates, owner isolation and exact-write recovery. No new provider import, planning, groceries, commit, push or deployment; stop after implementation and verification.

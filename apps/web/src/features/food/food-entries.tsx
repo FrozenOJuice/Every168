@@ -198,7 +198,7 @@ export function FoodHistory(actions: Actions) {
   return (
     <section className="food-history form-stack">
       <div className="section-heading">
-        <h2>Search past entries</h2>
+        <h2>Food log</h2>
       </div>
       <p className="muted">
         Most recently added entries first. Copy an entry to the selected day

@@ -1,5 +1,13 @@
+import { blockSchema, validInterval } from "./planning";
+import { instantSchema, notesSchema } from "./common";
 import { z } from "zod";
-import { dateSchema, idSchema, recordSchema, titleSchema } from "./common";
+import {
+  dateSchema,
+  idSchema,
+  recordSchema,
+  titleSchema,
+  pageQuerySchema,
+} from "./common";
 export const groceryItemInput = z
   .object({
     id: idSchema,
@@ -38,3 +46,28 @@ export type GroceryItem = z.infer<typeof groceryItemInput>;
 export type GroceryListInput = z.infer<typeof groceryListInput>;
 export type GroceryGenerateInput = z.infer<typeof groceryGenerateInput>;
 export type GroceryList = z.infer<typeof groceryListSchema>;
+
+export const groceryTripInput = z
+  .object({
+    startsAt: instantSchema,
+    endsAt: instantSchema,
+    notes: notesSchema,
+  })
+  .strict()
+  .refine(validInterval, {
+    path: ["endsAt"],
+    message: "End must be after start and within 31 days.",
+  });
+export const groceryTripSchema = recordSchema.extend({
+  groceryListId: idSchema,
+  timeBlockId: idSchema,
+  listName: titleSchema,
+  block: blockSchema,
+});
+export type GroceryTripInput = z.infer<typeof groceryTripInput>;
+export type GroceryTrip = z.infer<typeof groceryTripSchema>;
+
+export const groceryListQuery = pageQuerySchema.extend({
+  search: z.string().trim().max(160).default(""),
+});
+export type GroceryListQuery = z.infer<typeof groceryListQuery>;

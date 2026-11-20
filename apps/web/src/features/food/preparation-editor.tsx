@@ -1,14 +1,23 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { NutritionFacts } from "./nutrition-facts";
+import type { FoodAmount } from "./food-amount";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Plus, Replace, Trash2 } from "lucide-react";
-import { useFieldArray, useWatch } from "react-hook-form";
-import { useQueryClient } from "@tanstack/react-query";
+import { useController, useFieldArray, useWatch } from "react-hook-form";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import {
   preparationInput,
   type CatalogueFood,
   type Food,
   type FoodSelection,
+  type IngredientSnapshot,
 } from "@168hours/contracts";
+import {
+  foodMeasures,
+  foodMeasureGrams,
+  preparationNutrients,
+} from "@168hours/domain-utils";
+import { nutrients } from "./food-shared";
 import { Field, Form, Submit, useZodForm } from "@/components/ui/form";
 import { useReorderList } from "@/components/ui/reorder-list";
 import { ChoiceSelectField } from "@/components/ui/choice-select";
@@ -37,11 +46,15 @@ export function PreparationEditor({
   onSaved,
   onCancel,
   backHref,
+  backLabel = "Back to Meals",
   initialIngredient,
+  initialAmount,
 }: {
   item?: Food;
   initialIngredient?: FoodSelection;
+  initialAmount?: FoodAmount;
   backHref?: string;
+  backLabel?: string;
   onSaved: (food: Food) => void;
   onCancel?: () => void;
 }) {
@@ -52,21 +65,33 @@ export function PreparationEditor({
       ...(item?.ingredients.map((i) =>
         i.catalogueId
           ? {
+              key: i.key ?? crypto.randomUUID(),
               catalogueId: i.catalogueId,
               portionId: "g",
               quantity: i.quantity * i.servingAmount,
             }
-          : { foodId: i.foodId!, quantity: i.quantity },
+          : {
+              key: i.key ?? crypto.randomUUID(),
+              foodId: i.foodId!,
+              quantity: i.quantity,
+            },
       ) ?? []),
       ...(initialIngredient
         ? [
             initialIngredient.type === "catalogue"
               ? {
+                  key: crypto.randomUUID(),
                   catalogueId: initialIngredient.food.id,
-                  portionId: "g",
-                  quantity: 100,
+                  portionId: initialAmount?.portionId ?? "g",
+                  quantity:
+                    initialAmount?.quantity ??
+                    initialIngredient.food.servingAmount,
                 }
-              : { foodId: initialIngredient.food.id, quantity: 1 },
+              : {
+                  key: crypto.randomUUID(),
+                  foodId: initialIngredient.food.id,
+                  quantity: initialAmount?.quantity ?? 1,
+                },
           ]
         : []),
     ],
@@ -103,6 +128,17 @@ export function PreparationEditor({
       ]),
     ),
   );
+  const [units, setUnits] = useState<Record<string, string>>(() =>
+    Object.fromEntries([
+      ...(item?.ingredients ?? []).map((i) => [
+        i.foodId ?? i.catalogueId!,
+        i.servingUnit,
+      ]),
+      ...(initialIngredient
+        ? [[initialIngredient.food.id, initialIngredient.food.servingUnit]]
+        : []),
+    ]),
+  );
   const [names, setNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       [
@@ -132,6 +168,27 @@ export function PreparationEditor({
       ? { [initialIngredient.food.id]: initialIngredient.food.portions }
       : {},
   );
+  const catalogueDefinitions = useQueries({
+    queries: [
+      ...new Set(
+        item?.ingredients.flatMap((i) =>
+          i.catalogueId ? [i.catalogueId] : [],
+        ) ?? [],
+      ),
+    ].map((id) => ({
+      queryKey: ["food", "catalogue-detail", id],
+      queryFn: () => api.getCatalogueFood(id),
+      refetchOnWindowFocus: false,
+    })),
+  });
+  const availablePortions = {
+    ...Object.fromEntries(
+      catalogueDefinitions.flatMap((q) =>
+        q.data ? [[q.data.id, q.data.portions]] : [],
+      ),
+    ),
+    ...portions,
+  };
   const [customEditor, setCustomEditor] = useState<{ item?: Food } | null>(
     null,
   );
@@ -152,31 +209,52 @@ export function PreparationEditor({
     control: form.control,
     name: "recipe.yieldServings",
   });
-  const canDouble =
-    Number.isFinite(yieldServings) &&
-    !!yieldServings &&
-    yieldServings >= 1 &&
-    yieldServings * 2 <= 1000 &&
-    ingredientValues.length > 0 &&
-    ingredientValues.every(
-      (i) =>
-        Number.isFinite(i.quantity) &&
-        i.quantity > 0 &&
-        i.quantity * 2 <= (i.catalogueId ? 100000 : 1000),
-    );
-  function doubleBatch() {
-    if (!canDouble || pending || photoBusy) return;
-    ingredientValues.forEach((ingredient, i) =>
-      form.setValue(`ingredients.${i}.quantity`, ingredient.quantity * 2, {
-        shouldDirty: true,
-        shouldValidate: true,
-      }),
-    );
-    form.setValue("recipe.yieldServings", yieldServings! * 2, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
-  }
+  const [nutrition, setNutrition] = useState<
+    Record<
+      string,
+      Pick<
+        IngredientSnapshot,
+        | "calories"
+        | "proteinG"
+        | "carbsG"
+        | "fatG"
+        | "fiberG"
+        | "servingAmount"
+        | "additionalNutrients"
+      >
+    >
+  >(() =>
+    Object.fromEntries([
+      ...(item?.ingredients ?? []).map((i) => [i.foodId ?? i.catalogueId!, i]),
+      ...(initialIngredient
+        ? [[initialIngredient.food.id, initialIngredient.food]]
+        : []),
+    ]),
+  );
+  const preview = preparationNutrients(
+    ingredientValues.map((i) => {
+      const definition = nutrition[i.foodId ?? i.catalogueId!];
+      const grams = i.catalogueId
+        ? foodMeasureGrams(
+            availablePortions[i.catalogueId] ?? [],
+            i.portionId ?? "g",
+          )
+        : 1;
+      return {
+        calories: null,
+        proteinG: null,
+        carbsG: null,
+        fatG: null,
+        fiberG: null,
+        ...definition,
+        quantity: i.catalogueId
+          ? (i.quantity * (grams ?? NaN)) / (definition?.servingAmount ?? NaN)
+          : i.quantity,
+      };
+    }),
+    yieldServings ?? 1,
+  );
+  const [added, setAdded] = useState("");
   useLayoutEffect(() => {
     if (picker && !customEditor)
       pickerRoot.current?.querySelector<HTMLInputElement>("input")?.focus();
@@ -231,24 +309,39 @@ export function PreparationEditor({
     const f = selection.food;
     if (selection.type === "catalogue")
       setPortions((v) => ({ ...v, [f.id]: selection.food.portions }));
+    setNutrition((v) => ({ ...v, [f.id]: f }));
+    setUnits((v) => ({ ...v, [f.id]: f.servingUnit }));
     setNames((v) => ({ ...v, [f.id]: f.name }));
     setLabels((v) => ({
       ...v,
       [f.id]: `${f.name} · ${f.servingAmount} ${f.servingUnit}`,
     }));
-    setPicker(false);
+    if (replacingId) setPicker(false);
+    setAdded(`${f.name} added`);
     setReplacingId(null);
     const ingredient =
       selection.type === "catalogue"
-        ? { catalogueId: f.id, quantity: 100, portionId: "g" }
-        : { foodId: f.id, quantity: 1 };
+        ? {
+            key: replacement?.key ?? crypto.randomUUID(),
+            catalogueId: f.id,
+            quantity: 100,
+            portionId: "g",
+          }
+        : {
+            key: replacement?.key ?? crypto.randomUUID(),
+            foodId: f.id,
+            quantity: 1,
+          };
     if (replacingId) update(index, ingredient);
-    else append(ingredient);
-    requestAnimationFrame(() =>
-      ingredientsRoot.current
-        ?.querySelector<HTMLElement>(`[data-ingredient-index="${index}"] input`)
-        ?.focus(),
-    );
+    else append(ingredient, { shouldFocus: false });
+    if (replacingId)
+      requestAnimationFrame(() =>
+        ingredientsRoot.current
+          ?.querySelector<HTMLElement>(
+            `[data-ingredient-index="${index}"] input`,
+          )
+          ?.focus(),
+      );
   }
   return (
     <>
@@ -274,7 +367,17 @@ export function PreparationEditor({
                   values.recipe?.yieldServings === 1 &&
                   !values.recipe.instructions?.trim()
                     ? null
-                    : values.recipe,
+                    : values.recipe
+                      ? {
+                          ...values.recipe,
+                          stepIngredients: values.recipe.stepIngredients?.map(
+                            (refs) =>
+                              refs.filter((key) =>
+                                values.ingredients.some((i) => i.key === key),
+                              ),
+                          ),
+                        }
+                      : null,
               },
               item?.id,
               item?.version,
@@ -291,7 +394,7 @@ export function PreparationEditor({
             back={
               backHref ? (
                 <EditorBack
-                  label="Back to Meals"
+                  label={backLabel}
                   href={backHref}
                   disabled={pending || photoBusy}
                 />
@@ -361,9 +464,24 @@ export function PreparationEditor({
                   excludeId={item?.id}
                   onChoose={addIngredient}
                   onCreateFood={() => setCustomEditor({})}
-                  onEditFood={(food) => setCustomEditor({ item: food })}
                 />
+                {added && (
+                  <p role="status" className="muted">
+                    {added}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="button"
+                  onClick={closePicker}
+                  disabled={pending || photoBusy}
+                >
+                  Done adding foods
+                </button>
               </section>
+            )}
+            {!fields.length && !picker && (
+              <p className="muted">Add foods now or come back to them later.</p>
             )}
             {ingredientFeedback}
             {fields.length > 0 && (
@@ -381,46 +499,38 @@ export function PreparationEditor({
                       <h3>
                         {names[f.foodId ?? f.catalogueId!] ?? "Ingredient"}
                       </h3>
-                      {!f.catalogueId &&
-                        !labels[f.foodId!]?.endsWith(" · 1 serving") && (
-                          <span className="muted">
-                            {labels[f.foodId!]?.slice(
-                              (names[f.foodId!] ?? "").length + 3,
-                            )}{" "}
-                            per serving
-                          </span>
-                        )}
                     </div>
                     <div className="food-ingredient-amount">
-                      <Field
+                      <IngredientAmount
+                        basis={
+                          f.catalogueId
+                            ? 1
+                            : (nutrition[f.foodId!]?.servingAmount ?? 1)
+                        }
                         name={`ingredients.${i}.quantity`}
                         label={
                           f.catalogueId
                             ? `Amount of ${labels[f.catalogueId] ?? "ingredient"}`
-                            : `Servings of ${labels[f.foodId!] ?? "ingredient"}`
+                            : `Amount of ${names[f.foodId!] ?? "ingredient"}`
                         }
-                        hideLabel
-                        type="number"
-                        min="0.001"
                         max={f.catalogueId ? 100000 : 1000}
-                        step="any"
                       />
                       {f.catalogueId && (
                         <ChoiceSelectField
                           name={`ingredients.${i}.portionId`}
-                          label={`Unit for ingredient ${i + 1}`}
+                          label={`Measure for ingredient ${i + 1}`}
                           hideLabel
-                          options={[
-                            { value: "g", label: "Grams" },
-                            ...(portions[f.catalogueId] ?? []).map((p) => ({
-                              value: p.id,
-                              label: `${p.label} (${p.grams} g)`,
-                            })),
-                          ]}
+                          options={foodMeasures(
+                            availablePortions[f.catalogueId] ?? [],
+                          ).map((p) => ({ value: p.id, label: p.label }))}
                         />
                       )}
                       {!f.catalogueId && (
-                        <span className="food-ingredient-unit">servings</span>
+                        <span className="food-ingredient-unit">
+                          {units[f.foodId!] === "serving"
+                            ? "portions"
+                            : (units[f.foodId!] ?? "servings")}
+                        </span>
                       )}
                     </div>
                     <div className="action-row">
@@ -449,6 +559,15 @@ export function PreparationEditor({
                         disabled={pending || photoBusy}
                         onClick={() => {
                           if (replacingId === f.id) closePicker();
+                          form.setValue(
+                            "recipe.stepIngredients",
+                            form
+                              .getValues("recipe.stepIngredients")
+                              ?.map((refs) =>
+                                refs.filter((key) => key !== f.key),
+                              ),
+                            { shouldDirty: true },
+                          );
                           remove(i);
                         }}
                       >
@@ -461,11 +580,38 @@ export function PreparationEditor({
             )}
             {form.formState.errors.ingredients && (
               <p className="error" role="alert">
-                Add 1–50 ingredients with positive serving quantities.
+                Use up to 50 ingredients with positive amounts.
               </p>
             )}
           </section>
-          <MealRecipeEditor canDouble={canDouble} onDouble={doubleBatch} />
+          <NutritionFacts
+            label="Nutrition preview"
+            basis="Per portion"
+            values={preview}
+          >
+            <div className="food-preparation-yield">
+              <Field
+                name="recipe.yieldServings"
+                label="Makes (portions)"
+                type="number"
+                min={1}
+                max={1000}
+                step="any"
+              />
+            </div>
+            {ingredientValues.length > 0 &&
+              nutrients.some(([key]) => preview[key] === null) && (
+                <p className="muted">
+                  Some ingredients have incomplete nutrition.
+                </p>
+              )}
+          </NutritionFacts>
+          <MealRecipeEditor
+            ingredients={fields.map((f) => ({
+              key: f.key!,
+              label: names[f.foodId ?? f.catalogueId!] ?? "Ingredient",
+            }))}
+          />
           <NotesEditor
             label="Meal notes"
             value={notes}
@@ -511,5 +657,55 @@ export function PreparationEditor({
         </FoodDefinitionWorkspace>
       )}
     </>
+  );
+}
+
+function IngredientAmount({
+  name,
+  label,
+  basis,
+  max,
+}: {
+  name: string;
+  label: string;
+  basis: number;
+  max: number;
+}) {
+  const id = useId();
+  const { field, fieldState } = useController({ name });
+  return (
+    <div className="field">
+      <label className="sr-only" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        {...field}
+        id={id}
+        type="number"
+        autoComplete="off"
+        min="0.001"
+        step="any"
+        max={max * basis}
+        value={
+          Number.isFinite(field.value)
+            ? Number((field.value * basis).toPrecision(12))
+            : ""
+        }
+        onChange={(event) =>
+          field.onChange(
+            event.target.value === ""
+              ? NaN
+              : Number(event.target.value) / basis,
+          )
+        }
+        aria-invalid={!!fieldState.error}
+        aria-describedby={fieldState.error ? `${id}-error` : undefined}
+      />
+      {fieldState.error && (
+        <span id={`${id}-error`} className="error">
+          {fieldState.error.message}
+        </span>
+      )}
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { openSection } from "./helpers/navigation";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -338,6 +339,356 @@ test("domains share gutters, form rhythm, Back and Notes controls", async ({
     const content = await page.locator(".food-content").boundingBox();
     expect(Math.abs(nav!.x - content!.x)).toBeLessThan(1);
     expect(content!.width).toBe(932);
+    await fits(page);
+  }
+});
+
+test("Routines, Sleep and Goals share the full Day rail and responsive drawer", async ({
+  page,
+}, info) => {
+  await page.setViewportSize(
+    info.project.name === "phone"
+      ? { width: 320, height: 844 }
+      : info.project.name === "tablet"
+        ? { width: 1024, height: 900 }
+        : { width: 1440, height: 900 },
+  );
+  const headers = () => ({
+    Origin: "http://localhost:3100",
+    "Idempotency-Key": randomUUID(),
+  });
+  expect(
+    (
+      await page.request.post("/api/__test/register", {
+        headers: headers(),
+        data: {
+          name: "Shared day member",
+          email: `shared-day-${randomUUID()}@example.com`,
+          password: "Synthetic-shared-day-password-123",
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  for (const day of ["08", "09"])
+    expect(
+      (
+        await page.request.post("/api/v1/time-blocks", {
+          headers: headers(),
+          data: {
+            title: `Shared daily plan ${day}`,
+            startsAt: `2026-11-${day}T18:00:00Z`,
+            endsAt: `2026-11-${day}T19:00:00Z`,
+          },
+        })
+      ).ok(),
+    ).toBe(true);
+  await page.goto("/tasks?date=2026-11-08");
+  const desktop = info.project.name === "desktop";
+  const referenceWidth = desktop
+    ? (await page
+        .getByRole("complementary", { name: "Tasks day panel" })
+        .boundingBox())!.width
+    : null;
+  for (const domain of ["Routines", "Sleep", "Goals"]) {
+    await openSection(page, domain);
+    await expect(
+      page.getByRole("heading", { name: domain, exact: true, level: 1 }),
+    ).toBeVisible();
+    const rail = page.getByRole("complementary", {
+      name: `${domain} day panel`,
+    });
+    if (desktop) {
+      await expect(rail).toBeVisible();
+      expect((await rail.boundingBox())!.width).toBe(referenceWidth);
+      await expect(
+        page.getByRole("button", { name: "Day", exact: true }),
+      ).not.toBeVisible();
+    } else {
+      await expect(rail).not.toBeVisible();
+      await page.getByRole("button", { name: "Day", exact: true }).click();
+    }
+    const panel = desktop
+      ? rail
+      : page.getByRole("dialog", { name: "Your day", exact: true });
+    await expect(
+      panel.getByRole("button", { name: "November 8, 2026", exact: true }),
+    ).toBeVisible();
+    await expect(panel).toContainText("Shared daily plan 08");
+    await expect(
+      panel.getByRole("group", { name: "Day activity filter" }),
+    ).toHaveCount(0);
+    await panel.getByRole("button", { name: "Next day", exact: true }).click();
+    await expect(page).toHaveURL(/date=2026-11-09/);
+    await expect(panel).toContainText("Shared daily plan 09");
+    await expect(panel).not.toContainText("Shared daily plan 08");
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await fits(page);
+    await panel
+      .getByRole("link", { name: "Open Calendar", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/\?date=2026-11-09&view=day/);
+    await openSection(page, domain);
+    if (!desktop)
+      await page.getByRole("button", { name: "Day", exact: true }).click();
+    await expect(
+      panel.getByRole("button", { name: "November 9, 2026", exact: true }),
+    ).toBeVisible();
+    if (!desktop) await page.keyboard.press("Escape");
+    await page.goto(`/${domain.toLowerCase()}?date=2026-11-08`);
+  }
+});
+
+test("every domain uses identical Day panel geometry at desktop widths", async ({
+  page,
+}) => {
+  expect(
+    (
+      await page.request.post("/api/__test/register", {
+        headers: { Origin: "http://localhost:3100" },
+        data: {
+          name: "Panel geometry",
+          email: `panel-${randomUUID()}@example.com`,
+          password: "Synthetic-panel-password-123",
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  for (const width of [1151, 1280, 1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 900 });
+    const measurements = [];
+    for (const [path, domain] of [
+      ["fitness", "Fitness"],
+      ["food", "Food"],
+      ["tasks", "Tasks"],
+      ["routines", "Routines"],
+      ["sleep", "Sleep"],
+      ["goals", "Goals"],
+    ]) {
+      await page.goto(`/${path}?date=2026-11-08`);
+      const rail = page.getByRole("complementary", {
+        name: `${domain} day panel`,
+      });
+      await expect(rail).toBeVisible();
+      const metrics = await rail.evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        const panel = node
+          .querySelector(".domain-day-panel")!
+          .getBoundingClientRect();
+        return {
+          width: rect.width,
+          right: rect.right,
+          x: rect.x,
+          panelWidth: panel.width,
+          clientWidth: document.documentElement.clientWidth,
+          pageOverflow: getComputedStyle(document.documentElement).overflowY,
+        };
+      });
+      measurements.push({ domain, ...metrics });
+    }
+    for (const metric of measurements) {
+      expect(
+        metric.pageOverflow,
+        `${metric.domain} scrollbar space at ${width}px`,
+      ).toBe("clip");
+      expect(metric.width, `${metric.domain} rail at ${width}px`).toBe(350);
+      expect(metric.panelWidth, `${metric.domain} panel at ${width}px`).toBe(
+        349,
+      );
+      expect(metric.right, `${metric.domain} right edge at ${width}px`).toBe(
+        measurements[0].right,
+      );
+    }
+  }
+});
+
+test("workspace content and Day activity scroll independently without document scrolling", async ({
+  page,
+}, info) => {
+  await page.setViewportSize(
+    info.project.name === "phone"
+      ? { width: 320, height: 844 }
+      : info.project.name === "tablet"
+        ? { width: 1024, height: 900 }
+        : { width: 1440, height: 900 },
+  );
+  const headers = () => ({
+    Origin: "http://localhost:3100",
+    "Idempotency-Key": randomUUID(),
+  });
+  expect(
+    (
+      await page.request.post("/api/__test/register", {
+        headers: headers(),
+        data: {
+          name: "Scroll test",
+          email: `scroll-${randomUUID()}@example.com`,
+          password: "Synthetic-scroll-password-123",
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  for (let i = 0; i < 14; i++)
+    expect(
+      (
+        await page.request.post("/api/v1/time-blocks", {
+          headers: headers(),
+          data: {
+            title: `Scroll plan ${i}`,
+            startsAt: "2026-11-08T18:00:00Z",
+            endsAt: "2026-11-08T19:00:00Z",
+          },
+        })
+      ).ok(),
+    ).toBe(true);
+  for (const domain of [
+    "Fitness",
+    "Food",
+    "Tasks",
+    "Routines",
+    "Sleep",
+    "Goals",
+  ]) {
+    await page.goto(`/${domain.toLowerCase()}?date=2026-11-08`);
+    const main = page.getByRole("region", {
+      name: `${domain} content`,
+      exact: true,
+    });
+    await expect(main).toBeVisible();
+    // Stress the scroll boundary independently of each domain's record/page limits.
+    await main.evaluate((node) => {
+      const spacer = document.createElement("div");
+      spacer.style.height = "2000px";
+      spacer.setAttribute("aria-hidden", "true");
+      node.appendChild(spacer);
+    });
+    const desktop = info.project.name === "desktop";
+    const rail = page.getByRole("complementary", {
+      name: `${domain} day panel`,
+      exact: true,
+    });
+    const railBefore = desktop ? await rail.boundingBox() : null;
+    await main.hover({ position: { x: 30, y: 200 } });
+    await page.mouse.wheel(0, 500);
+    await expect
+      .poll(() => main.evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    if (desktop) expect(await rail.boundingBox()).toEqual(railBefore);
+    else await page.getByRole("button", { name: "Day", exact: true }).click();
+    const panel = desktop
+      ? rail
+      : page.getByRole("dialog", { name: "Your day", exact: true });
+    const all = panel.getByRole("button", {
+      name: "All activities",
+      exact: true,
+    });
+    if (await all.count()) await all.click();
+    const feed = panel.getByRole("group", {
+      name: "Day activity list",
+      exact: true,
+    });
+    await expect(feed).toContainText("Scroll plan 13");
+    const mainTop = await main.evaluate((node) => node.scrollTop);
+    const footerBefore = await panel
+      .locator(".domain-day-footer")
+      .boundingBox();
+    await feed.hover();
+    await page.mouse.wheel(0, 500);
+    await expect
+      .poll(() => feed.evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await main.evaluate((node) => node.scrollTop)).toBe(mainTop);
+    expect(await panel.locator(".domain-day-footer").boundingBox()).toEqual(
+      footerBefore,
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await fits(page);
+    if (!desktop) await page.keyboard.press("Escape");
+  }
+});
+
+test("creators have one field scroller, fixed actions and no page or Day rail movement", async ({
+  page,
+}, info) => {
+  await page.setViewportSize(
+    info.project.name === "phone"
+      ? { width: 320, height: 844 }
+      : info.project.name === "tablet"
+        ? { width: 1024, height: 900 }
+        : { width: 1440, height: 900 },
+  );
+  expect(
+    (
+      await page.request.post("/api/__test/register", {
+        headers: { Origin: "http://localhost:3100" },
+        data: {
+          name: "Creator scroll",
+          email: `creator-scroll-${randomUUID()}@example.com`,
+          password: "Synthetic-creator-scroll-password-123",
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  for (const [url, selector, footer] of [
+    [
+      "/food/meals/new?date=2026-11-08",
+      ".food-page-editor .form-scroll-body",
+      ".food-page-editor .form-footer",
+    ],
+    [
+      "/food/foods/new?date=2026-11-08",
+      ".food-page-editor .form-scroll-body",
+      ".food-page-editor .form-footer",
+    ],
+    ["/tasks/new?date=2026-11-08", ".creator-form-body", ".creator-footer"],
+    [
+      "/fitness/workout/new",
+      ".fitness-builder-scroll",
+      ".fitness-builder-footer",
+    ],
+  ]) {
+    await page.goto(url!);
+    const scroll = page.locator(selector!).first();
+    const actions = page.locator(footer!).first();
+    await expect(scroll).toBeVisible();
+    await expect(actions).toBeVisible();
+    const footerBefore = await actions.boundingBox();
+    await scroll.evaluate((node) => {
+      const spacer = document.createElement("div");
+      spacer.style.height = "2000px";
+      spacer.setAttribute("aria-hidden", "true");
+      // Extend actual form content, preserving the sticky header's containing block.
+      const content =
+        node.querySelector(":scope > .editor-column, :scope > fieldset") ??
+        node;
+      content.appendChild(spacer);
+    });
+    const rail = page.locator(".domain-calendar-rail");
+    const railBefore =
+      info.project.name === "desktop" && (await rail.count())
+        ? await rail.boundingBox()
+        : null;
+    await scroll.hover({ position: { x: 30, y: 100 } });
+    await page.mouse.wheel(0, 600);
+    await expect
+      .poll(() => scroll.evaluate((node) => node.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await actions.boundingBox()).toEqual(footerBefore);
+    const heading = page.locator(".editor-heading").first();
+    await expect(heading).toBeVisible();
+    const headingBox = await heading.boundingBox();
+    expect(headingBox!.y).toBeGreaterThanOrEqual(0);
+    expect(headingBox!.y + headingBox!.height).toBeLessThan(footerBefore!.y);
+    if (railBefore) expect(await rail.boundingBox()).toEqual(railBefore);
+    expect(
+      await page.locator(".domain-main").evaluate((node) => node.scrollTop),
+    ).toBe(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight <= innerHeight + 1,
+      ),
+    ).toBe(true);
     await fits(page);
   }
 });

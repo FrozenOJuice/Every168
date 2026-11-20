@@ -1,3 +1,4 @@
+import { additionalNutrientIds } from "@168hours/domain-utils";
 import { z } from "zod";
 import { seriesInput } from "./calendar";
 import {
@@ -33,6 +34,17 @@ export const catalogueQuery = z
   })
   .strict();
 export type CatalogueQuery = z.infer<typeof catalogueQuery>;
+export const additionalNutrientsSchema = z
+  .record(
+    z
+      .string()
+      .refine(
+        (key) => additionalNutrientIds.has(key),
+        "Choose a supported nutrient.",
+      ),
+    z.number().finite().min(0).max(100000).nullable(),
+  )
+  .optional();
 export const foodInput = z
   .object({
     name: titleSchema,
@@ -41,6 +53,7 @@ export const foodInput = z
     servingAmount: z.number().finite().positive().max(100000),
     servingUnit: z.enum(["g", "ml", "item", "serving"]),
     calories: nutrientInput,
+    additionalNutrients: additionalNutrientsSchema,
     favourite: z.boolean().optional(),
     proteinG: nutrientInput,
     carbsG: nutrientInput,
@@ -50,12 +63,13 @@ export const foodInput = z
   .strict();
 export const foodKind = z.enum(["food", "meal"]);
 export const foodQuantity = z.number().finite().positive().max(1000);
-export const portionId = z.string().trim().min(1).max(40);
+export const portionId = z.string().trim().min(1).max(100);
 // These distinct wire identifiers are never interchangeable: owned references require owner lookup.
 export const ingredientInput = z.union([
   z
     .object({
       foodId: idSchema,
+      key: idSchema.optional(),
       catalogueId: z.never().optional(),
       quantity: foodQuantity,
     })
@@ -63,6 +77,7 @@ export const ingredientInput = z.union([
   z
     .object({
       catalogueId: idSchema,
+      key: idSchema.optional(),
       foodId: z.never().optional(),
       quantity: z.number().finite().positive().max(100000),
       portionId: portionId.optional(),
@@ -70,6 +85,7 @@ export const ingredientInput = z.union([
     .strict(),
 ]);
 export const ingredientSnapshotSchema = z.object({
+  key: idSchema.optional(),
   ...foodInput.omit({ favourite: true }).shape,
   foodId: idSchema.nullable(),
   catalogueId: idSchema.nullish(),
@@ -81,6 +97,7 @@ export const mealRecipeSchema = z
   .object({
     instructions: z.string().trim().max(4000).nullable().default(null),
     steps: z.array(z.string().trim().min(1).max(4000)).max(50).optional(),
+    stepIngredients: z.array(z.array(idSchema).max(50)).max(50).optional(),
     yieldServings: z.number().finite().min(1).max(1000).default(1),
   })
   .strict()
@@ -98,12 +115,36 @@ export const preparationInput = z
     name: titleSchema,
     kind: z.literal("meal"),
     photo: mealPhotoInput.nullable().optional(),
-    ingredients: z.array(ingredientInput).min(1).max(50),
+    ingredients: z.array(ingredientInput).max(50),
     notes: z.string().trim().max(4000).nullable().default(null),
     recipe: mealRecipeSchema.nullable().default(null),
     favourite: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    const keys = v.ingredients.flatMap((i) => (i.key ? [i.key] : []));
+    if (new Set(keys).size !== keys.length)
+      ctx.addIssue({
+        code: "custom",
+        path: ["ingredients"],
+        message: "Ingredient identities must be unique.",
+      });
+    const links = v.recipe?.stepIngredients;
+    if (!links) return;
+    if (
+      links.length !== (v.recipe?.steps?.length ?? 0) ||
+      links.some(
+        (refs) =>
+          new Set(refs).size !== refs.length ||
+          refs.some((key) => !keys.includes(key)),
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["recipe", "instructions"],
+        message: "Review the foods linked to your preparation steps.",
+      });
+  });
 export type PreparationInput = z.infer<typeof preparationInput>;
 export const foodFavouriteInput = z.object({ favourite: z.boolean() }).strict();
 export const foodSchema = recordSchema.extend({
@@ -187,6 +228,7 @@ export const foodEntrySchema = recordSchema.extend({
   servingAmountSnapshot: z.number(),
   servingUnitSnapshot: z.string(),
   caloriesSnapshot: z.number().nullable(),
+  additionalNutrientsSnapshot: additionalNutrientsSchema,
   // Historical snapshots retain their original recorded kind.
   kindSnapshot: z.enum(["food", "meal", "recipe"]),
   ingredientsSnapshot: z.array(ingredientSnapshotSchema),
@@ -201,6 +243,12 @@ export const knownTotal = z.object({
   unknownCount: z.number(),
 });
 export const nutritionTotalsSchema = z.object({
+  additionalNutrients: z
+    .record(
+      z.string().refine((key) => additionalNutrientIds.has(key)),
+      knownTotal,
+    )
+    .optional(),
   calories: knownTotal,
   proteinG: knownTotal,
   carbsG: knownTotal,
@@ -238,6 +286,14 @@ export const cataloguePortion = z.object({
   label: z.string().min(1).max(300),
   grams: z.number().finite().positive().max(100000),
 });
+export const foodMeasureSchema = z.object({
+  id: portionId,
+  kind: z.enum(["weight", "volume", "portion"]),
+  label: z.string().min(1).max(400),
+  grams: z.number().finite().positive(),
+  sourcePortionIds: z.array(portionId),
+});
+export type FoodMeasure = z.infer<typeof foodMeasureSchema>;
 export const catalogueFoodSchema = foodInput.omit({ favourite: true }).extend({
   id: idSchema,
   version: z.number().int().positive(),
@@ -247,6 +303,7 @@ export const catalogueFoodSchema = foodInput.omit({ favourite: true }).extend({
   nameFr: z.string(),
   updatedAt: z.string(),
   portions: z.array(cataloguePortion),
+  measures: z.array(foodMeasureSchema),
   favourite: z.boolean().default(false),
   favouriteVersion: z.number().int().positive().default(1),
 });
@@ -283,6 +340,7 @@ export const nutritionGoalsInput = z
       .default(null),
     carbsG: z.number().finite().positive().max(100000).nullable().default(null),
     fatG: z.number().finite().positive().max(100000).nullable().default(null),
+    fiberG: z.number().finite().positive().max(100000).nullable().default(null),
   })
   .strict();
 export const nutritionGoalsSchema = nutritionGoalsInput.extend({

@@ -153,17 +153,15 @@ test("meal creation uses one ingredient search, private photos and optional orde
   });
 
   await picker.getByRole("button", { name: /^Flow rice.*100 g/ }).click();
-  await creator
-    .getByLabel("Servings of Flow rice · 100 g", { exact: true })
-    .fill("2");
+  await creator.getByLabel("Amount of Flow rice", { exact: true }).fill("200");
   await creator
     .getByRole("button", { name: "Add ingredient", exact: true })
     .click();
   await picker.getByRole("button", { name: /^Flow side.*1 serving/ }).click();
-  const preparation = creator.getByRole("region", {
-    name: "Preparation",
-    exact: true,
-  });
+  await picker
+    .getByRole("button", { name: "Done adding foods", exact: true })
+    .click();
+  const preparation = creator;
   expect(
     (await preparation
       .getByLabel("Makes (portions)", { exact: true })
@@ -174,20 +172,10 @@ test("meal creation uses one ingredient search, private photos and optional orde
       .getByRole("region", { name: "Ingredients", exact: true })
       .getByLabel("Makes (portions)", { exact: true }),
   ).toHaveCount(0);
-  await creator.getByLabel("Makes (portions)", { exact: true }).fill("600");
-  await expect(
-    creator.getByRole("button", { name: "Double batch", exact: true }),
-  ).toBeDisabled();
   await creator.getByLabel("Makes (portions)", { exact: true }).fill("2");
-  await creator
-    .getByLabel("Servings of Flow rice · 100 g", { exact: true })
-    .fill("600");
   await expect(
     creator.getByRole("button", { name: "Double batch", exact: true }),
-  ).toBeDisabled();
-  await creator
-    .getByLabel("Servings of Flow rice · 100 g", { exact: true })
-    .fill("2");
+  ).toHaveCount(0);
   const firstStep = creator.getByLabel("Step 1", { exact: true });
   await expect(firstStep).toHaveAttribute("rows", "1");
   expect((await firstStep.boundingBox())!.height).toBe(44);
@@ -300,18 +288,13 @@ test("meal creation uses one ingredient search, private photos and optional orde
     path: info.outputPath("meal-ingredients.png"),
     fullPage: true,
   });
-  await creator
-    .getByRole("button", { name: "Double batch", exact: true })
-    .click();
+  await creator.getByLabel("Makes (portions)", { exact: true }).fill("4");
   await expect(
-    preparation.getByLabel("Makes (portions)", { exact: true }),
-  ).toHaveValue("4");
+    creator.getByLabel("Amount of Flow rice", { exact: true }),
+  ).toHaveValue("200");
   await expect(
-    creator.getByLabel("Servings of Flow rice · 100 g", { exact: true }),
-  ).toHaveValue("4");
-  await expect(
-    creator.getByLabel("Servings of Flow side · 1 serving", { exact: true }),
-  ).toHaveValue("2");
+    creator.getByLabel("Amount of Flow side", { exact: true }),
+  ).toHaveValue("1");
   await creator.getByRole("button", { name: "Save meal", exact: true }).click();
   await expect(page).toHaveURL(/view=meals&date=2026-11-07/);
   const saved = (
@@ -320,7 +303,7 @@ test("meal creation uses one ingredient search, private photos and optional orde
     ).json()
   ).items[0];
   expect(saved).toMatchObject({
-    calories: 150,
+    calories: 75,
     hasPhoto: true,
     recipe: {
       instructions: "Cook the rice.\n\nStir gently.\n\nServe with the side.",
@@ -331,7 +314,7 @@ test("meal creation uses one ingredient search, private photos and optional orde
     saved.ingredients.map(
       (ingredient: { quantity: number }) => ingredient.quantity,
     ),
-  ).toEqual([4, 2]);
+  ).toEqual([2, 1]);
   expect(saved).not.toHaveProperty("photo");
   const card = page
     .locator(".food-library-grid article")
@@ -342,7 +325,8 @@ test("meal creation uses one ingredient search, private photos and optional orde
       .getByRole("img")
       .evaluate((e) => (e as HTMLImageElement).naturalWidth),
   ).toBeGreaterThan(0);
-  await card.getByRole("button", { name: "Edit", exact: true }).click();
+  await card.getByRole("link", { name: "Rice dinner", exact: true }).click();
+  await page.getByRole("link", { name: "Edit meal", exact: true }).click();
   await expect(page.getByLabel("Step 1", { exact: true })).toHaveValue(
     "Cook the rice.\n\nStir gently.",
   );
@@ -355,6 +339,7 @@ test("meal creation uses one ingredient search, private photos and optional orde
     .getByRole("button", { name: "Remove", exact: true })
     .click();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await page.getByRole("link", { name: "Back to Meals", exact: true }).click();
   await expect(card).toBeVisible();
   await expect(card.getByRole("img")).toHaveCount(0);
   expect(
@@ -371,6 +356,9 @@ test("a photo and recipe survive exact save recovery after a committed response 
     .getByRole("button", { name: "Add ingredient", exact: true })
     .click();
   await page.getByRole("button", { name: /^Flow rice.*100 g/ }).click();
+  await page
+    .getByRole("button", { name: "Done adding foods", exact: true })
+    .click();
   await page.getByLabel("Step 1", { exact: true }).fill("Cook gently.");
   const attempts: { key: string | undefined; body: string | null }[] = [];
   await page.route("**/api/v1/food-preparations", async (route) => {
@@ -513,9 +501,9 @@ test("ingredients reorder with workout handles and replace the selected row with
     "Alpha grain",
     "Beta beans",
   ]);
-  await expect(rows.nth(0).locator("input")).toHaveValue("4");
-  await expect(rows.nth(1).locator("input")).toHaveValue("2");
-  await expect(rows.nth(2).locator("input")).toHaveValue("3");
+  await expect(rows.nth(0).locator("input")).toHaveValue("400");
+  await expect(rows.nth(1).locator("input")).toHaveValue("200");
+  await expect(rows.nth(2).locator("input")).toHaveValue("300");
   await expect(handle(1)).toBeFocused();
   await handle(1).press("ArrowDown");
   await expect(titles()).toHaveText([
@@ -570,9 +558,9 @@ test("ingredients reorder with workout handles and replace the selected row with
   await expect(rows.nth(2).locator("input")).toHaveValue("100");
   await expect(rows.nth(2).locator("input")).toBeFocused();
   await editor
-    .getByRole("button", { name: "Unit for ingredient 3", exact: true })
+    .getByRole("button", { name: "Measure for ingredient 3", exact: true })
     .click();
-  await page.getByRole("menuitemradio", { name: /^250 ml \(/ }).click();
+  await page.getByRole("menuitemradio", { name: /^Cup \(250 ml\)/ }).click();
   await rows.nth(2).locator("input").fill("2");
   await editor
     .getByRole("button", { name: "Replace ingredient 1", exact: true })
@@ -588,8 +576,8 @@ test("ingredients reorder with workout handles and replace the selected row with
     "Beta beans",
     "Cheese souffle",
   ]);
-  await expect(rows.nth(0).locator("input")).toHaveValue("1");
-  await expect(rows.nth(1).locator("input")).toHaveValue("3");
+  await expect(rows.nth(0).locator("input")).toHaveValue("100");
+  await expect(rows.nth(1).locator("input")).toHaveValue("300");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(
     await page.evaluate(

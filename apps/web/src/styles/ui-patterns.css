@@ -404,6 +404,52 @@
 }
 
 /* Creator actions share the workout footer rhythm and remain the final visual region. */
+.creator-page,
+.creator-form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.creator-form {
+  gap: 0;
+}
+.creator-form > .editor-heading {
+  flex: none;
+  margin-bottom: var(--form-gap);
+}
+.creator-form-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable both-edges;
+  margin-inline: calc(-1 * var(--page-gutter));
+  padding-inline: max(
+    0px,
+    calc(var(--page-gutter) - var(--editor-scrollbar-inset, 0px))
+  );
+}
+.creator-form-body > fieldset {
+  padding-bottom: var(--space-1);
+}
+:is(.form-scroll-body, .creator-form-body) .editor-heading,
+.fitness-builder-scroll .fitness-builder-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--background);
+}
+@media (max-width: 900px) {
+  .creator-form-body {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+  }
+  .creator-form-body::-webkit-scrollbar {
+    display: none;
+  }
+}
 .creator-footer,
 .food-page-editor .form-footer,
 .food-dialog .form-footer {

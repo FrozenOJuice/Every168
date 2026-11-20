@@ -1,5 +1,9 @@
 import { drizzle } from "drizzle-orm/node-postgres";
-import { foodEntryInput, preparationInput } from "@168hours/contracts";
+import {
+  catalogueFoodSchema,
+  foodEntryInput,
+  preparationInput,
+} from "@168hours/contracts";
 import { grantRuntimeAccess } from "../src/infrastructure/database/permissions.js";
 import { transactionRunner } from "../src/infrastructure/database/transactions.js";
 import { catalogueRepository } from "../src/modules/nutrition/catalogue.repository.js";
@@ -72,6 +76,32 @@ it("logs catalogue grams/real portions and recipes without creating owned copies
   const food = (
     await a.get("food-catalogue?search=cheese%20souffle")
   ).body.items.find((f: { code: string }) => f.code === "2");
+  const standard = catalogueFoodSchema.parse(food);
+  const cup = standard.measures.find((m) => m.label === "Cup (250 ml)")!;
+  expect(cup.grams).toBeCloseTo(100.38);
+  const normalized = (
+    await a
+      .write("food-entries", {
+        catalogueId: food.id,
+        quantity: 2,
+        portionId: cup.id,
+        consumedAt: "2026-11-03T11:00:00Z",
+      })
+      .expect(201)
+  ).body;
+  expect(normalized.quantity).toBeCloseTo(2.0076);
+  expect(normalized.caloriesSnapshot).toBe(204);
+  const ounces = (
+    await a
+      .write("food-entries", {
+        catalogueId: food.id,
+        quantity: 1,
+        portionId: "measure:oz",
+        consumedAt: "2026-11-03T11:30:00Z",
+      })
+      .expect(201)
+  ).body;
+  expect(ounces.quantity).toBeCloseTo(0.28349523125);
   const key = randomUUID();
   const input = {
     catalogueId: food.id,
@@ -115,7 +145,7 @@ it("logs catalogue grams/real portions and recipes without creating owned copies
   expect(portion.quantity).toBeCloseTo(0.40152);
   await a
     .write("food-entries", { ...input, portionId: "not-a-portion" })
-    .expect(404);
+    .expect(422);
   const recipe = (
     await a
       .write("food-preparations", {
@@ -167,7 +197,12 @@ it("isolates optional targets, handles competing first saves and keeps unknown d
   const a = await member(),
     b = await member();
   const goals = (await a.get("nutrition-goals").expect(200)).body;
-  expect(goals).toMatchObject({ version: 1, calories: null, proteinG: null });
+  expect(goals).toMatchObject({
+    version: 1,
+    calories: null,
+    proteinG: null,
+    fiberG: null,
+  });
   const attempts = await Promise.all([
     a.write("nutrition-goals", { calories: 2000 }, 1, "put"),
     a.write("nutrition-goals", { proteinG: 100 }, 1, "put"),
@@ -179,7 +214,7 @@ it("isolates optional targets, handles competing first saves and keeps unknown d
     await a
       .write(
         "nutrition-goals",
-        { calories: null, proteinG: null, carbsG: 250, fatG: null },
+        { calories: null, proteinG: null, carbsG: 250, fatG: null, fiberG: 30 },
         saved.version,
         "put",
       )
@@ -191,7 +226,16 @@ it("isolates optional targets, handles competing first saves and keeps unknown d
     carbsG: 250,
     fatG: null,
     version: 3,
+    fiberG: 30,
   });
+  expect((await b.get("nutrition-goals")).body.fiberG).toBeNull();
+  await a.write("nutrition-goals", { fiberG: 0 }, 3, "put").expect(422);
+  await a.write("nutrition-goals", { fiberG: -1 }, 3, "put").expect(422);
+  const clearedFibre = (
+    await a.write("nutrition-goals", { fiberG: null }, 3, "put").expect(200)
+  ).body;
+  expect(clearedFibre.fiberG).toBeNull();
+  expect(clearedFibre.version).toBe(4);
   await a.write("nutrition-goals", { calories: 0 }, 3, "put").expect(422);
   await a
     .write("food-entries/quick", {

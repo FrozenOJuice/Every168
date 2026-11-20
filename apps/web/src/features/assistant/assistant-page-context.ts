@@ -23,10 +23,10 @@ function usePageLabel() {
   if (path === "/food") {
     const views: Record<string, string> = {
       day: "Daily log",
-      food: "Foods & drinks",
-      meal: "Saved meals",
-      recipe: "Recipes",
-      history: "Search past entries",
+      foods: "Foods",
+      meals: "Meals",
+      groceries: "Groceries",
+      history: "History",
     };
     return {
       page: `Food · ${views[params.get("view") ?? "day"] ?? "Daily log"}`,
@@ -49,16 +49,11 @@ function usePageLabel() {
     return { page: `Fitness · ${view}`, date };
   }
   if (path === "/tasks") {
-    const views: Record<string, string> = {
-      inbox: "Inbox",
-      today: "Today",
-      upcoming: "Upcoming",
-      all: "All tasks",
-      projects: "Projects",
-      routines: "Routines",
-    };
     return {
-      page: `Tasks · ${views[params.get("view") ?? "inbox"] ?? "Inbox"}`,
+      page:
+        params.get("view") === "projects" || params.get("project")
+          ? "Tasks · Projects"
+          : "Tasks",
       date,
     };
   }

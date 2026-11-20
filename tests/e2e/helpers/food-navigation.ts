@@ -23,9 +23,8 @@ export async function foodView(page: Page, name: string) {
     await expect(
       page.getByRole("searchbox", { name: "Find food or meals", exact: true }),
     ).toBeVisible();
-  } else if (name === "Search past entries") {
-    await nav.getByRole("link", { name: "Today", exact: true }).click();
-    await page.getByRole("link", { name, exact: true }).click();
+  } else if (name === "History") {
+    await nav.getByRole("link", { name: "History", exact: true }).click();
   } else if (
     [
       "Meals",

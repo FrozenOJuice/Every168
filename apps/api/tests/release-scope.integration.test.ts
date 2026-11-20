@@ -28,6 +28,8 @@ it("enables Food and Tasks in normal scope while other unfinished areas remain g
     consumedAt: "2026-10-27T12:00:00Z",
   }).expect(201);
   for (const path of [
+    "goals",
+    "routines",
     "foods",
     `foods/${food.id}`,
     "food-catalogue?search=oats",
@@ -50,7 +52,7 @@ it("enables Food and Tasks in normal scope while other unfinished areas remain g
   expect(
     feed.entries.map((e: { source: { type: string } }) => e.source.type),
   ).toContain("food_entry");
-  for (const path of ["dashboard", "goals", "routines", "training-programs"])
+  for (const path of ["dashboard", "training-programs"])
     await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(404);
 });
 
@@ -135,7 +137,6 @@ it("enables retained Tasks in normal scope with owner isolation and one Calendar
   const project = await write("task-projects", { name: "Retained project" });
   const task = await write("tasks", {
     title: "Retained task",
-    inbox: false,
     plannedDate: "2026-10-27",
     projectId: project.id,
   });
@@ -330,6 +331,10 @@ it("gates standalone planning features and shared unscheduled operations while p
       steps: ["First step"],
     }).expect(201)
   ).body;
+  await request(app)
+    .get(`/api/v1/routines/${routine.id}`)
+    .set("Cookie", cookie)
+    .expect(200);
   const input = {
     title: "Deferred backlog",
     kind: "unscheduled",
@@ -354,10 +359,6 @@ it("gates standalone planning features and shared unscheduled operations while p
     }).expect(201)
   ).body;
   for (const path of [
-    "goals",
-    `goals/${goal.id}`,
-    "routines",
-    `routines/${routine.id}`,
     "calendar/backlog",
     `calendar/items/${backlog.id}`,
     `calendar/items/${dated.id}`,
@@ -365,8 +366,6 @@ it("gates standalone planning features and shared unscheduled operations while p
   ])
     await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(404);
   for (const [path, data] of [
-    ["goals", { title: "No goal" }],
-    ["routines", { name: "No routine", steps: [] }],
     ["calendar/items", input],
     [
       `calendar/items/${backlog.id}/schedule`,
@@ -427,13 +426,16 @@ it("gates standalone planning features and shared unscheduled operations while p
     .get("/api/v1/calendar/search?kind=unscheduled")
     .set("Cookie", cookie)
     .expect(404);
-  for (const path of [`goals/${goal.id}`, `routines/${routine.id}`])
-    for (const method of ["put", "delete"] as const)
-      await request(app)
-        [method](`/api/v1/${path}`)
-        .set("Cookie", cookie)
-        .set("Origin", origin)
-        .set(commandHeaders())
-        .send({})
-        .expect(404);
+  await request(app)
+    .get(`/api/v1/goals/${goal.id}`)
+    .set("Cookie", cookie)
+    .expect(200);
+  await write(
+    app,
+    `goals/${goal.id}`,
+    { title: "Active goal", status: "completed" },
+    "put",
+    goal.version,
+  ).expect(200);
+  await write(app, "goals", { title: "New goal" }).expect(201);
 });

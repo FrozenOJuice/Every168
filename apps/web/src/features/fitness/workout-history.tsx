@@ -1,4 +1,8 @@
 "use client";
+import {
+  workspaceScrollTop,
+  scrollWorkspaceTo,
+} from "@/features/workspace/workspace-scroll";
 import { zonedDateTimeFormat } from "@168hours/domain-utils";
 import Link from "next/link";
 import { useFitnessNavigation } from "./fitness-navigation";
@@ -79,7 +83,7 @@ export function WorkoutHistory() {
           root.current
             ?.closest(".fitness-primary-pane")
             ?.scrollTo({ top: saved.data.pane, behavior: "instant" });
-          window.scrollTo({ top: saved.data.page, behavior: "instant" });
+          scrollWorkspaceTo(saved.data.page);
           root.current
             ?.querySelector<HTMLElement>(`[data-session-id="${restoreId}"]`)
             ?.focus({ preventScroll: true });
@@ -185,7 +189,7 @@ export function WorkoutHistory() {
                               `168hours:history:${user.id}:${workout.id}`,
                               JSON.stringify({
                                 href,
-                                page: window.scrollY,
+                                page: workspaceScrollTop(),
                                 pane:
                                   root.current?.closest(".fitness-primary-pane")
                                     ?.scrollTop ?? 0,

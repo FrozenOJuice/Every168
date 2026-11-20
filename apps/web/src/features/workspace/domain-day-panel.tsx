@@ -29,15 +29,18 @@ export function DomainDayPanel({
   onActivity,
   onCalendar,
   onBusyChange,
+  allActivitiesOnly = false,
 }: {
   date: string;
   onDate: (date: string) => void;
   domain: string;
+  allActivitiesOnly?: boolean;
   sources: readonly string[];
   sourceLabels: readonly string[];
   action?: { label: string; onClick: () => void };
   plans?: {
     blockIds: string[];
+    truncated?: boolean;
     pending: boolean;
     error: Error | null;
     retry: () => void;
@@ -62,6 +65,7 @@ export function DomainDayPanel({
     [onBusyChange],
   );
   const [all, setAll] = useState(false);
+  const showAll = allActivitiesOnly || all;
   const [picker, setPicker] = useState(false);
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
     null,
@@ -70,7 +74,7 @@ export function DomainDayPanel({
   const closePicker = useCallback(() => setPicker(false), []);
   const activity =
     calendar.activity &&
-    (all
+    (showAll
       ? calendar.activity
       : {
           ...calendar.activity,
@@ -83,7 +87,7 @@ export function DomainDayPanel({
         });
   const week =
     calendar.week &&
-    (all
+    (showAll
       ? calendar.week
       : {
           ...calendar.week,
@@ -178,32 +182,44 @@ export function DomainDayPanel({
         >
           Today
         </button>
-        <div
-          className="domain-day-scope"
-          role="group"
-          aria-label="Day activity filter"
-        >
-          <button
-            disabled={busy}
-            aria-pressed={!all}
-            onClick={() => setAll(false)}
+        {!allActivitiesOnly && (
+          <div
+            className="domain-day-scope"
+            role="group"
+            aria-label="Day activity filter"
           >
-            {domain}
-          </button>
-          <button
-            disabled={busy}
-            aria-pressed={all}
-            onClick={() => setAll(true)}
-          >
-            All activities
-          </button>
-        </div>
+            <button
+              disabled={busy}
+              aria-pressed={!all}
+              onClick={() => setAll(false)}
+            >
+              {domain}
+            </button>
+            <button
+              disabled={busy}
+              aria-pressed={all}
+              onClick={() => setAll(true)}
+            >
+              All activities
+            </button>
+          </div>
+        )}
       </div>
-      <div className="domain-day-feed-wrap">
+      <div
+        className="domain-day-feed-wrap"
+        role="group"
+        aria-label="Day activity list"
+        tabIndex={0}
+      >
+        {!showAll && plans?.truncated && (
+          <p className="muted">
+            More scheduled plans are available in Calendar.
+          </p>
+        )}
         {(calendar.isPending ||
           calendar.activityPending ||
-          (!all && plans?.pending)) && <Loading />}
-        {!all && plans?.error && (
+          (!showAll && plans?.pending)) && <Loading />}
+        {!showAll && plans?.error && (
           <ErrorState error={plans.error} retry={plans.retry} />
         )}
         {calendar.error && (
@@ -219,18 +235,20 @@ export function DomainDayPanel({
           activity &&
           !calendar.isPending &&
           !calendar.activityPending &&
-          !(!all && plans?.pending) && (
+          !(!showAll && plans?.pending) && (
             <DomainDayActivities
               date={date}
               week={week}
-              items={all ? calendar.items : []}
+              items={showAll ? calendar.items : []}
               activity={activity}
-              scope={`${date}:${all}`}
+              scope={`${date}:${showAll}`}
               onDate={onDate}
               onBusyChange={reportBusy}
               now={now}
               emptyMessage={
-                all ? undefined : `No ${domain} plans or activity for this day.`
+                showAll
+                  ? undefined
+                  : `No ${domain} plans or activity for this day.`
               }
               onActivity={onActivity}
             />

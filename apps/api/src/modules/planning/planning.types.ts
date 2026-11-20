@@ -1,5 +1,6 @@
 export type BlockSourceLink = {
-  kind: "cardio" | "strength" | "strength-plan" | "task-schedule";
+  kind:
+    "cardio" | "strength" | "strength-plan" | "task-schedule" | "grocery-trip";
   id: string;
   version: number;
 };

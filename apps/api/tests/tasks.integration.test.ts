@@ -1,3 +1,4 @@
+import { localDate } from "@168hours/domain-utils";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { describe, it, expect } from "vitest";
@@ -51,7 +52,6 @@ describe("Tasks", () => {
       title: "Book a van",
       projectId: project.id,
       sectionId: section.id,
-      inbox: false,
       dueDate: "2026-10-25",
       plannedDate: "2026-10-23",
       tags: ["Moving", "moving"],
@@ -78,6 +78,25 @@ describe("Tasks", () => {
         .expect(200)
     ).body;
     expect(done.completedAt).not.toBeNull();
+    const day = localDate(
+      done.completedAt,
+      (await a.get("me")).body.preferences.timezone,
+    );
+    const completion = (
+      await a.get(`calendar/activity?from=${day}&to=${day}`)
+    ).body.entries.filter(
+      (entry: { source: { type: string; id: string } }) =>
+        entry.source.type === "task_completion" && entry.source.id === task.id,
+    );
+    expect(completion).toHaveLength(1);
+    expect(completion[0]).toMatchObject({ status: "recorded", endsAt: null });
+    expect(
+      (await a.get("tasks?date=" + day + "&status=all")).body.items.some(
+        (row: { id: string; status: string }) =>
+          row.id === task.id && row.status === "done",
+      ),
+    ).toBe(true);
+
     expect((await a.get("task-projects")).body.items[0]).toMatchObject({
       taskCount: 1,
       completedCount: 1,
@@ -86,6 +105,16 @@ describe("Tasks", () => {
     await a
       .write("put", `tasks/${task.id}/state`, { status: "todo" }, done.version)
       .expect(200);
+    expect((await a.get(`tasks/${task.id}`)).body.task.completedAt).toBeNull();
+    expect(
+      (
+        await a.get(`calendar/activity?from=${day}&to=${day}`)
+      ).body.entries.some(
+        (entry: { source: { type: string; id: string } }) =>
+          entry.source.type === "task_completion" &&
+          entry.source.id === task.id,
+      ),
+    ).toBe(false);
     const p = (await a.get(`task-projects/${project.id}`)).body;
     await a.write("delete", `task-projects/${p.id}`, {}, p.version).expect(200);
     expect((await a.get(`tasks/${task.id}`)).body.task).toMatchObject({
@@ -97,9 +126,7 @@ describe("Tasks", () => {
   it("keeps schedule, completion and actual time separate and supports Calendar move/delete/undo", async () => {
     const a = client((await signUp()).cookie);
     const t = (
-      await a
-        .write("post", "tasks", { title: "Write draft", inbox: false })
-        .expect(201)
+      await a.write("post", "tasks", { title: "Write draft" }).expect(201)
     ).body;
     const timing = {
       startsAt: "2026-10-23T18:00:00Z",
@@ -199,7 +226,6 @@ describe("Tasks", () => {
       await a
         .write("post", "tasks", {
           title: "Monthly review",
-          inbox: false,
           plannedDate: "2028-01-31",
           repeat: { frequency: "monthly", until: "2028-04-30" },
         })
@@ -221,7 +247,6 @@ describe("Tasks", () => {
     expect(feb.plannedDate).toBe("2028-02-29");
     const input = {
       title: "Updated review",
-      inbox: false,
       plannedDate: feb.plannedDate,
       repeat: { frequency: "monthly", until: "2028-03-31" },
     };
@@ -388,7 +413,7 @@ it("orders project tasks, paginates, duplicates independently and deletes linked
   ).body;
   const first = (
     await a
-      .write("post", "tasks", { title: "First", projectId: p.id, inbox: false })
+      .write("post", "tasks", { title: "First", projectId: p.id })
       .expect(201)
   ).body;
   const second = (
@@ -396,7 +421,6 @@ it("orders project tasks, paginates, duplicates independently and deletes linked
       .write("post", "tasks", {
         title: "Second",
         projectId: p.id,
-        inbox: false,
       })
       .expect(201)
   ).body;
@@ -428,7 +452,7 @@ it("orders project tasks, paginates, duplicates independently and deletes linked
       .write("post", `tasks/${second.id}/duplicate`, {}, moved.version)
       .expect(201)
   ).body;
-  expect(copy).toMatchObject({ repeat: null, inbox: true, status: "todo" });
+  expect(copy).toMatchObject({ repeat: null, status: "todo" });
   const archived = (
     await a
       .write("put", `tasks/${copy.id}/state`, { archived: true }, copy.version)
@@ -539,4 +563,126 @@ it("isolates occurrence-only edits from the future template and keeps template r
     dueDate: "2027-03-31",
     plannedDate: "2027-03-30",
   });
+});
+
+it("keeps standalone and project tasks in default All without Inbox metadata or actions", async () => {
+  const a = client((await signUp()).cookie);
+  const project = (
+    await a
+      .write("post", "task-projects", { name: "No inbox project" })
+      .expect(201)
+  ).body;
+  const standalone = (
+    await a.write("post", "tasks", { title: "Unassigned" }).expect(201)
+  ).body;
+  const assigned = (
+    await a
+      .write("post", "tasks", { title: "Assigned", projectId: project.id })
+      .expect(201)
+  ).body;
+  for (const task of [standalone, assigned])
+    expect(task).not.toHaveProperty("inbox");
+  expect(standalone.plannedDate).toBeNull();
+  const tasks = (await a.get("tasks?date=2026-11-08").expect(200)).body.items;
+  expect(tasks.map((t: { id: string }) => t.id).sort()).toEqual(
+    [standalone.id, assigned.id].sort(),
+  );
+  await a.get("tasks?date=2026-11-08&view=inbox").expect(422);
+  await a
+    .write("post", "tasks", { title: "Retired flag", inbox: true })
+    .expect(422);
+  await a
+    .write(
+      "put",
+      `tasks/${standalone.id}/state`,
+      { inbox: false },
+      standalone.version,
+    )
+    .expect(422);
+  expect(
+    (await a.get(`tasks/${standalone.id}`).expect(200)).body.task,
+  ).toMatchObject({
+    id: standalone.id,
+    version: standalone.version,
+    projectId: null,
+  });
+});
+
+it("filters deadlines/projects and paginates deterministic priority/deadline ordering without leaking sort metadata", async () => {
+  const a = client((await signUp()).cookie),
+    b = client((await signUp()).cookie);
+  const project = (
+    await a
+      .write("post", "task-projects", { name: "Working project" })
+      .expect(201)
+  ).body;
+  const inputs = [
+    {
+      title: "Later high",
+      dueDate: "2026-11-20",
+      priority: "high",
+      projectId: project.id,
+    },
+    {
+      title: "Soon low",
+      dueDate: "2026-11-10",
+      priority: "low",
+      projectId: project.id,
+    },
+    { title: "Same deadline", dueDate: "2026-11-10", priority: "medium" },
+    { title: "No deadline", priority: "none" },
+  ];
+  const tasks = [];
+  for (const v of inputs)
+    tasks.push((await a.write("post", "tasks", v).expect(201)).body);
+  let deadlineCursor: string | null = null;
+  for (const [sort, expected] of [
+    ["due", [1, 2, 0, 3]],
+    ["priority", [0, 2, 1, 3]],
+  ] as const) {
+    const seen = [];
+    let cursor: string | null = null;
+    do {
+      const page = (
+        await a
+          .get(
+            `tasks?date=2026-11-08&sort=${sort}&limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+          )
+          .expect(200)
+      ).body;
+      for (const t of page.items) {
+        expect(t).not.toHaveProperty("sortValue");
+        if (t.projectId) expect(t.projectName).toBe("Working project");
+        seen.push(t.id);
+      }
+      cursor = page.nextCursor;
+      if (sort === "due" && seen.length === 1) deadlineCursor = cursor;
+    } while (cursor);
+    expect(seen).toEqual(expected.map((i) => tasks[i].id));
+  }
+  const filtered = (
+    await a
+      .get(
+        `tasks?date=2026-11-08&projectId=${project.id}&dueFrom=2026-11-09&dueTo=2026-11-15&sort=due`,
+      )
+      .expect(200)
+  ).body;
+  expect(filtered.items.map((t: { id: string }) => t.id)).toEqual([
+    tasks[1].id,
+  ]);
+  expect(
+    (
+      await b
+        .get(`tasks?date=2026-11-08&projectId=${project.id}&sort=priority`)
+        .expect(200)
+    ).body.items,
+  ).toEqual([]);
+  await a
+    .get("tasks?date=2026-11-08&dueFrom=2026-11-30&dueTo=2026-11-01")
+    .expect(422);
+  await a
+    .get(
+      `tasks?date=2026-11-08&sort=priority&cursor=${encodeURIComponent(deadlineCursor!)}`,
+    )
+    .expect(422);
 });

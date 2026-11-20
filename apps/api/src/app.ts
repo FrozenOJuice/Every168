@@ -48,6 +48,7 @@ export function createApp({
   dashboard,
   nutrition,
   groceries,
+  groceryTrips,
   hydration,
   body,
   exercises,
@@ -136,7 +137,7 @@ export function createApp({
     ...(features.food
       ? [
           nutritionRoutes(nutrition, writes),
-          groceriesRoutes(groceries, writes),
+          groceriesRoutes(groceries, writes, groceryTrips),
           hydrationRoutes(hydration, writes),
           bodyRoutes(body, writes),
         ]

@@ -48,12 +48,16 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
     name: "Nutrition targets",
     exact: true,
   });
+  await expect(editor.getByRole("article")).toHaveCount(5);
+  expect(
+    await editor.getByRole("article").locator("h3").allTextContents(),
+  ).toEqual(["Calories", "Protein", "Carbohydrates", "Fat", "Fibre"]);
   await expect(
-    editor.getByRole("heading", { name: "Energy", exact: true }),
-  ).toBeVisible();
-  await expect(
-    editor.getByRole("heading", { name: "Macronutrients", exact: true }),
-  ).toBeVisible();
+    editor.getByText(
+      "Choose your daily targets. Leave a field blank to track without a target.",
+    ),
+  ).toHaveCount(0);
+  await expect(editor.getByLabel("Fibre (g)", { exact: true })).toBeVisible();
   await expect(
     page
       .getByRole("navigation", { name: "Food navigation", exact: true })
@@ -71,7 +75,7 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
   expect(cancel!.x).toBeLessThan(save!.x);
   expect(cancel!.width).toBeCloseTo(save!.width, 0);
   expect(cancel!.width + save!.width + 8).toBeCloseTo(formWidth, 0);
-  expect(formWidth).toBeLessThanOrEqual(760);
+  expect(formWidth).toBeCloseTo((await editor.boundingBox())!.width, 0);
   expect(await editor.evaluate((e) => getComputedStyle(e).gap)).toBe("16px");
 
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -107,10 +111,16 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
     .getByRole("link", { name: "Edit nutrition targets", exact: true })
     .click();
   await editor.getByLabel("Calories (kcal)", { exact: true }).fill("2100");
+  await editor.getByLabel("Fibre (g)", { exact: true }).fill("25");
   await editor
     .getByRole("button", { name: "Save nutrition targets", exact: true })
     .click();
   await expect(summary).toContainText("Target 2,100 kcal");
+  await expect(fibre).toContainText("Target 25 g");
+  await expect(fibre.getByRole("progressbar")).toHaveAttribute("max", "25");
+  expect(
+    (await (await page.request.get("/api/v1/nutrition-goals")).json()).fiberG,
+  ).toBe(25);
   await expect(page).toHaveURL(/view=day&date=2026-10-23/);
   await page.evaluate(() => {
     (document.activeElement as HTMLElement)?.blur();
@@ -125,6 +135,18 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page
+    .getByRole("link", { name: "Edit nutrition targets", exact: true })
+    .click();
+  await expect(editor.getByLabel("Fibre (g)", { exact: true })).toHaveValue(
+    "25",
+  );
+  await editor.getByLabel("Fibre (g)", { exact: true }).fill("");
+  await editor
+    .getByRole("button", { name: "Save nutrition targets", exact: true })
+    .click();
+  await expect(fibre).toContainText("Target not set");
+  await expect(fibre.getByRole("progressbar")).toHaveCount(0);
 });
 test("partial fibre stays visible and background target refresh cannot replace the editor revision", async ({
   page,
@@ -162,6 +184,11 @@ test("partial fibre stays visible and background target refresh cannot replace t
     exact: true,
   });
   await editor.getByLabel("Protein (g)", { exact: true }).fill("120");
+  await editor.getByLabel("Fibre (g)", { exact: true }).fill("25");
+  const preview = editor.getByRole("article", { name: "Fibre", exact: true });
+  await expect(preview.locator("strong")).toHaveText("3+");
+  await expect(preview.getByRole("progressbar")).toHaveAttribute("max", "25");
+  await expect(preview).not.toContainText("remaining");
   const outside = await page.request.put("/api/v1/nutrition-goals", {
     headers: {
       Origin: "http://localhost:3100",

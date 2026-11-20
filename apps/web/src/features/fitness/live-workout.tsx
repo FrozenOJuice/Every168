@@ -1,4 +1,5 @@
 "use client";
+import { scrollWorkspaceBy } from "@/features/workspace/workspace-scroll";
 import { Empty } from "@/components/ui/feedback";
 
 import {
@@ -53,7 +54,7 @@ function focusLiveStep(element: HTMLElement | null) {
   const status = document.querySelector(".fitness-live-status");
   const top = Math.max(12, (status?.getBoundingClientRect().bottom ?? 0) + 12);
   if (bounds.top < top || bounds.bottom > window.innerHeight - 90)
-    window.scrollBy({ top: bounds.top - top, behavior: "instant" });
+    scrollWorkspaceBy(bounds.top - top, element);
 }
 
 type Props = {

@@ -344,6 +344,41 @@
       "when": 1794109645553,
       "tag": "0048_fearless_clint_barton",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794111820125,
+      "tag": "0049_lying_hannibal_king",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794113412540,
+      "tag": "0050_clear_spyke",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1794172497565,
+      "tag": "0051_tense_the_santerians",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1794178756758,
+      "tag": "0052_even_sphinx",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794181486751,
+      "tag": "0053_absent_switch",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,14 @@ import {
   type QuickFoodInput,
   type CalendarContribution,
 } from "@168hours/contracts";
-import { localDate, weekRange } from "@168hours/domain-utils";
+import {
+  cnfAdditionalNutrients,
+  summaryNutrients,
+  type AdditionalNutrients,
+  foodMeasures,
+  localDate,
+  weekRange,
+} from "@168hours/domain-utils";
 import type {
   RunInTransaction,
   TransactionContext,
@@ -54,6 +61,7 @@ export function nutritionService(
     servingAmount: number;
     servingUnit: string;
     calories: number | null;
+    additionalNutrients?: AdditionalNutrients;
     proteinG: number | null;
     carbsG: number | null;
     fatG: number | null;
@@ -66,6 +74,7 @@ export function nutritionService(
     servingAmountSnapshot: food.servingAmount,
     servingUnitSnapshot: food.servingUnit,
     caloriesSnapshot: food.calories,
+    additionalNutrientsSnapshot: food.additionalNutrients ?? {},
     proteinGSnapshot: food.proteinG,
     carbsGSnapshot: food.carbsG,
     fatGSnapshot: food.fatG,
@@ -80,6 +89,8 @@ export function nutritionService(
       const f = found(await catalogue.get(ref.catalogueId, context));
       return {
         ...f,
+        additionalNutrients:
+          f.provider === "cnf" ? cnfAdditionalNutrients(f.nutrients) : {},
         foodId: null,
         catalogueId: f.id,
         servingAmount: f.basisAmount,
@@ -147,11 +158,13 @@ export function nutritionService(
           servingAmount: f.servingAmount,
           servingUnit: f.servingUnit,
           calories: f.calories,
+          additionalNutrients: f.additionalNutrients,
           proteinG: f.proteinG,
           carbsG: f.carbsG,
           fatG: f.fatG,
           fiberG: f.fiberG,
         }),
+        key: i.key,
         foodId: f.foodId,
         catalogueId: f.catalogueId,
         source: f.source,
@@ -200,7 +213,8 @@ export function nutritionService(
           items.map((r) => ({ ...r, quantity: r.plan.quantity })),
         );
         if (!items.length)
-          for (const nutrient of Object.values(result)) nutrient.value = 0;
+          for (const nutrient of summaryNutrients)
+            result[nutrient.id].value = 0;
         return result;
       };
       return {
@@ -497,6 +511,7 @@ export function nutritionService(
           servingAmount: food.servingAmount,
           servingUnit: food.servingUnit,
           calories: nutrients.calories,
+          additionalNutrients: nutrients.additionalNutrients,
           proteinG: nutrients.proteinG,
           carbsG: nutrients.carbsG,
           fatG: nutrients.fatG,
@@ -544,6 +559,7 @@ export function nutritionService(
           servingAmountSnapshot: e.servingAmountSnapshot,
           servingUnitSnapshot: e.servingUnitSnapshot,
           caloriesSnapshot: e.caloriesSnapshot,
+          additionalNutrientsSnapshot: e.additionalNutrientsSnapshot,
           proteinGSnapshot: e.proteinGSnapshot,
           carbsGSnapshot: e.carbsGSnapshot,
           fatGSnapshot: e.fatGSnapshot,
@@ -612,10 +628,13 @@ function catalogueDto(
     servingAmount: f.basisAmount,
     servingUnit: f.basisUnit as "g" | "ml",
     calories: f.calories,
+    additionalNutrients:
+      f.provider === "cnf" ? cnfAdditionalNutrients(f.nutrients) : {},
     proteinG: f.proteinG,
     carbsG: f.carbsG,
     fatG: f.fatG,
     fiberG: f.fiberG,
     portions: f.portions,
+    measures: foodMeasures(f.portions),
   };
 }

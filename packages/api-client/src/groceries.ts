@@ -1,14 +1,36 @@
 import type {
   GroceryList,
+  GroceryTrip,
+  GroceryTripInput,
   GroceryListInput,
   GroceryGenerateInput,
   Page,
-  PageQuery,
+  GroceryListQuery,
 } from "@168hours/contracts";
 import { body, query, writeHeaders, type Http } from "./http";
 export function groceriesClient(http: Http) {
   return {
-    getGroceryLists: (q: Partial<PageQuery> = {}) =>
+    getGroceryTrips: (date: string) =>
+      http<{ trips: GroceryTrip[]; truncated: boolean }>(
+        "/api/v1/grocery-trips" + query({ date }),
+      ),
+    getGroceryListTrips: (id: string) =>
+      http<GroceryTrip[]>(`/api/v1/grocery-lists/${id}/trips`),
+    getGroceryTripForBlock: (id: string) =>
+      http<GroceryTrip | null>(`/api/v1/grocery-trips/for-block/${id}`),
+    scheduleGroceryTrip: (
+      id: string,
+      v: GroceryTripInput,
+      version: number,
+      key?: string,
+    ) =>
+      http<GroceryTrip>(`/api/v1/grocery-lists/${id}/trips`, {
+        method: "POST",
+        headers: writeHeaders(key, version),
+        body: body(v),
+      }),
+
+    getGroceryLists: (q: Partial<GroceryListQuery> = {}) =>
       http<Page<GroceryList>>("/api/v1/grocery-lists" + query(q)),
     getGroceryList: (id: string) =>
       http<GroceryList>("/api/v1/grocery-lists/" + id),

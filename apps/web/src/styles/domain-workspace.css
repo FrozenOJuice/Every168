@@ -180,6 +180,32 @@ body:has(.assistant-launcher) .domain-day-selection {
 .domain-main {
   min-width: 0;
 }
+.main-content:has(.day-workspace) {
+  padding: 0;
+  max-width: none;
+}
+.domain-workspace-content {
+  padding: var(--page-gutter);
+  max-width: calc(var(--collection-width) + 2 * var(--page-gutter));
+  margin-inline: auto;
+}
+.creator-workspace {
+  height: 100dvh;
+  min-height: 0;
+  align-items: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+.creator-workspace > .domain-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.domain-creator-content {
+  flex: 1;
+  min-height: 0;
+  padding: var(--page-gutter);
+  overflow: hidden;
+}
 .domain-workspace-tools {
   border-bottom: 1px solid var(--border);
   align-items: center;
@@ -205,18 +231,23 @@ body:has(.assistant-launcher) .domain-day-selection {
   max-width: none;
   padding: 0;
 }
-html:has(.domain-workspace),
+.domain-main,
+.domain-day-feed-wrap,
 .fitness-creation-experiment .fitness-builder-scroll {
   scrollbar-width: auto;
 }
-html:has(.domain-workspace)::-webkit-scrollbar,
+.domain-main::-webkit-scrollbar,
+.domain-day-feed-wrap::-webkit-scrollbar,
+.creator-form-body::-webkit-scrollbar,
 .food-page-editor .form-scroll-body::-webkit-scrollbar,
 .fitness-creation-experiment
   :is(.fitness-builder-scroll, .fitness-builder-footer)::-webkit-scrollbar {
   display: block;
   width: 10px;
 }
-html:has(.domain-workspace)::-webkit-scrollbar-thumb,
+.domain-main::-webkit-scrollbar-thumb,
+.domain-day-feed-wrap::-webkit-scrollbar-thumb,
+.creator-form-body::-webkit-scrollbar-thumb,
 .food-page-editor .form-scroll-body::-webkit-scrollbar-thumb,
 .fitness-creation-experiment
   :is(
@@ -227,7 +258,9 @@ html:has(.domain-workspace)::-webkit-scrollbar-thumb,
   border-radius: var(--radius);
   background: var(--muted-foreground);
 }
-html:has(.domain-workspace)::-webkit-scrollbar-track,
+.domain-main::-webkit-scrollbar-track,
+.domain-day-feed-wrap::-webkit-scrollbar-track,
+.creator-form-body::-webkit-scrollbar-track,
 .food-page-editor .form-scroll-body::-webkit-scrollbar-track,
 .fitness-creation-experiment
   :is(
@@ -235,12 +268,6 @@ html:has(.domain-workspace)::-webkit-scrollbar-track,
     .fitness-builder-footer
   )::-webkit-scrollbar-track {
   background: var(--background);
-}
-/* Reserve the same page scrollbar space for every desktop Day rail. */
-@media (min-width: 1151px) {
-  html:has(.domain-workspace) {
-    scrollbar-gutter: stable;
-  }
 }
 .fitness-stacked-workspace.domain-workspace {
   max-width: none;
@@ -339,6 +366,15 @@ html:has(.domain-workspace)::-webkit-scrollbar-track,
   }
 }
 @media (max-width: 900px) {
+  .creator-workspace {
+    height: calc(100dvh - 131px - env(safe-area-inset-bottom));
+  }
+  .main-content:has(.day-workspace) {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .main-content:has(.creator-workspace) {
+    padding-bottom: 0;
+  }
   .main-content:has(.fitness-library-workspace) {
     padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
@@ -743,7 +779,7 @@ html:has(.domain-workspace)::-webkit-scrollbar-track,
 }
 .fitness-creation-experiment.fitness-stacked-workspace.domain-workspace {
   align-items: stretch;
-  height: 100dvh;
+  height: var(--workspace-height);
   min-height: 0;
   position: relative;
   overflow: hidden;
@@ -809,7 +845,7 @@ html:has(.domain-workspace)::-webkit-scrollbar-track,
 }
 @media (max-width: 900px) {
   .fitness-creation-experiment.fitness-stacked-workspace.domain-workspace {
-    height: calc(100dvh - 131px - env(safe-area-inset-bottom));
+    height: var(--workspace-height);
     min-height: 0;
   }
 }
@@ -2059,16 +2095,6 @@ body:has(dialog[open] > .fitness-reset-confirmation) .assistant-launcher {
     gap: var(--space-3);
   }
 }
-/* Native focus, fragment links and scrollIntoView must clear the sticky bar. */
-html:has(.domain-workspace):not(:has(.fitness-creation-experiment)) {
-  scroll-padding-top: 56px;
-}
-@media (max-width: 900px) {
-  html:has(.domain-workspace):not(:has(.fitness-creation-experiment)) {
-    scroll-padding-top: 120px;
-  }
-}
-
 /* The pane owns its gutter once; keep native scrollbar reservation symmetric. */
 .fitness-creation-experiment .fitness-library-host {
   padding-inline: 0;
@@ -2199,4 +2225,76 @@ html:has(.domain-workspace):not(:has(.fitness-creation-experiment)) {
   .food-workspace .domain-workspace-tools .domain-mobile-day {
     margin-right: 0;
   }
+}
+
+/* One viewport, independently scrolling content and Day panes. */
+html:has(.domain-workspace) {
+  height: 100dvh;
+  overflow: clip;
+  scrollbar-gutter: auto;
+  scroll-padding-top: 0;
+}
+body:has(.domain-workspace) {
+  --workspace-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  overflow: clip;
+}
+.main-content:has(.domain-workspace) {
+  height: var(--workspace-height);
+  padding: 0;
+  max-width: none;
+}
+.main-content > .domain-workspace {
+  height: var(--workspace-height);
+  min-height: 0;
+  padding: 0;
+  align-items: stretch;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.domain-workspace > .domain-main {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 56px var(--page-gutter);
+}
+.domain-workspace > .domain-calendar-rail {
+  position: relative;
+  top: auto;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.domain-workspace .domain-workspace-tools {
+  top: 0;
+}
+.domain-workspace .domain-mobile-tools {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--background);
+}
+.domain-workspace
+  > .domain-main:has(
+    .food-page-editor,
+    .creator-page,
+    .fitness-exercise-editor
+  ),
+.fitness-creation-experiment > .domain-main {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+@media (max-width: 900px) {
+  body:has(.domain-workspace) {
+    --workspace-height: calc(100dvh - 131px - env(safe-area-inset-bottom));
+  }
+}
+
+.domain-day-panel > :not(.domain-day-feed-wrap) {
+  flex-shrink: 0;
 }

@@ -63,9 +63,21 @@ test("compact previews open read-only food details and preserve the library cont
   await expect(
     details.getByRole("region", { name: "Food nutrition", exact: true }),
   ).toContainText("Protein9.5 g");
+  await expect(details.getByLabel("Amount", { exact: true })).toHaveValue(
+    "100",
+  );
+  await details
+    .getByRole("button", { name: "Food measure", exact: true })
+    .click();
+  await page
+    .getByRole("menuitemradio", { name: "Cup (250 ml)", exact: true })
+    .click();
+  await details.getByLabel("Amount", { exact: true }).fill("2");
   await expect(
-    details.getByRole("region", { name: "Serving sizes", exact: true }),
-  ).toContainText("250 ml");
+    details.getByRole("region", { name: "Food nutrition", exact: true }),
+  ).toContainText("409.6 kcal");
+  await expect(details.locator(".food-measure-equivalent")).toHaveCount(0);
+  await expect(details.locator(".food-detail-identity")).toHaveCount(0);
   await expect(
     details.getByRole("link", { name: "Edit food", exact: true }),
   ).toHaveCount(0);
@@ -108,9 +120,19 @@ test("compact previews open read-only food details and preserve the library cont
   ).toHaveAttribute("aria-pressed", "true");
   await expect(cards).toHaveCount(1);
   await card.getByRole("link", { name: "Cheese souffle", exact: true }).click();
+  await details
+    .getByRole("button", { name: "Food measure", exact: true })
+    .click();
+  await page
+    .getByRole("menuitemradio", { name: "Cup (250 ml)", exact: true })
+    .click();
+  await details.getByLabel("Amount", { exact: true }).fill("2");
   await details.getByRole("button", { name: "Log food", exact: true }).click();
   const log = page.getByRole("dialog", { name: "Log food", exact: true });
-  await log.getByLabel("Amount eaten", { exact: true }).fill("50");
+  await expect(log.getByLabel("Amount", { exact: true })).toHaveValue("2");
+  await log.getByRole("button", { name: "Measure", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Grams", exact: true }).click();
+  await log.getByLabel("Amount", { exact: true }).fill("50");
   await log.getByRole("button", { name: "Log food", exact: true }).click();
   await expect(page).toHaveURL(/view=day&date=2026-11-08/);
   await expect(
@@ -129,17 +151,32 @@ test("custom restaurant foods can be edited, archived and added to new or existi
   await page.getByRole("link", { name: "Create food", exact: true }).click();
   const create = page.getByRole("region", { name: "Create food", exact: true });
   await create.getByLabel("Food name", { exact: true }).fill("Burger order");
+  await expect(
+    create.getByRole("region", { name: "Nutrition definition", exact: true }),
+  ).toContainText("For 100 g");
+  await create.getByLabel("Amount", { exact: true }).fill("0.05");
+  await expect(
+    create.getByRole("region", { name: "Nutrition definition", exact: true }),
+  ).toContainText("For 0.05 g");
+  await expect(
+    create.getByLabel("Protein (g)", { exact: true }),
+  ).toHaveAttribute("placeholder", "Unknown");
+
+  await create.getByText("Food details (optional)", { exact: true }).click();
   await create
     .getByLabel("Brand (optional)", { exact: true })
     .fill("Example brand");
   await create
     .getByLabel("Restaurant (optional)", { exact: true })
     .fill("Corner diner");
-  await create.getByLabel("Serving amount", { exact: true }).fill("1");
-  await create.getByLabel("Serving unit", { exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "item", exact: true }).click();
+  await create.getByLabel("Amount", { exact: true }).fill("1");
+  await create.getByLabel("Measure", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Items", exact: true }).click();
+  await expect(
+    create.getByRole("region", { name: "Nutrition definition", exact: true }),
+  ).toContainText("For 1 item");
   await create.getByLabel("Calories (kcal)", { exact: true }).fill("450");
-  await create.getByLabel("Carbs (g)", { exact: true }).fill("0");
+  await create.getByLabel("Carbohydrates (g)", { exact: true }).fill("0");
   const nameBox = await create
     .getByLabel("Food name", { exact: true })
     .boundingBox();
@@ -179,7 +216,16 @@ test("custom restaurant foods can be edited, archived and added to new or existi
     exact: true,
   });
   await expect(details).toContainText("ProteinUnknown");
-  await expect(details).toContainText("Carbs0 g");
+  await expect(details).toContainText("Carbohydrates0 g");
+  await details.getByLabel("Amount", { exact: true }).fill("2");
+  await expect(details).toContainText("900 kcal");
+  await expect(details).toContainText("ProteinUnknown");
+  await expect(details).toContainText("Carbohydrates0 g");
+  await details.getByLabel("Amount", { exact: true }).fill("");
+  await expect(
+    details.getByRole("button", { name: "Log food", exact: true }),
+  ).toBeDisabled();
+  await details.getByLabel("Amount", { exact: true }).fill("1");
   await details.getByRole("link", { name: "Edit food", exact: true }).click();
   const edit = page.getByRole("region", { name: "Edit food", exact: true });
   await expect(
@@ -215,7 +261,7 @@ test("custom restaurant foods can be edited, archived and added to new or existi
     .click();
   const meal = page.getByRole("region", { name: "Create meal", exact: true });
   await expect(
-    meal.getByLabel("Servings of Burger order · 1 item", { exact: true }),
+    meal.getByLabel("Amount of Burger order", { exact: true }),
   ).toHaveValue("1");
   // The prefilled ingredient is an unsaved change even before typing.
   await meal.getByRole("link", { name: "Back to Meals", exact: true }).click();
@@ -336,6 +382,17 @@ test("catalogue ingredients enter meal drafts with source portions and retain th
     has: page.getByRole("heading", { name: "Cheese souffle", exact: true }),
   });
   await card.getByRole("link", { name: "Cheese souffle", exact: true }).click();
+  const foodDetails = page.getByRole("region", {
+    name: "Food details",
+    exact: true,
+  });
+  await foodDetails
+    .getByRole("button", { name: "Food measure", exact: true })
+    .click();
+  await page
+    .getByRole("menuitemradio", { name: "Cup (250 ml)", exact: true })
+    .click();
+  await foodDetails.getByLabel("Amount", { exact: true }).fill("2");
   await page
     .getByRole("region", { name: "Food details", exact: true })
     .getByRole("button", { name: "Add to meal", exact: true })
@@ -348,9 +405,9 @@ test("catalogue ingredients enter meal drafts with source portions and retain th
   await meal.getByLabel("Meal name", { exact: true }).fill("Catalogue lunch");
   await expect(
     meal.getByLabel("Amount of Cheese souffle · 100 g", { exact: true }),
-  ).toHaveValue("100");
-  await meal.getByLabel("Unit for ingredient 1", { exact: true }).click();
-  await page.getByRole("menuitemradio", { name: /^250 ml \(/ }).click();
+  ).toHaveValue("2");
+  await meal.getByLabel("Measure for ingredient 1", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /^Cup \(250 ml\)/ }).click();
   await meal
     .getByLabel("Amount of Cheese souffle · 100 g", { exact: true })
     .fill("2");
@@ -382,4 +439,75 @@ test("catalogue ingredients enter meal drafts with source portions and retain th
     source: { provider: "cnf", code: "2" },
   });
   expect(saved.calories).toBeCloseTo(409.5504);
+});
+
+test("Every168 measures keep agave objective and log the entered gram weight", async ({
+  page,
+}, info) => {
+  if (info.project.name === "phone")
+    await page.setViewportSize({ width: 320, height: 740 });
+  await setup(page);
+  await page.getByLabel("Search foods", { exact: true }).fill("Agave, dried");
+  await page.getByRole("link", { name: "Agave, dried", exact: true }).click();
+  const details = page.getByRole("region", {
+    name: "Food details",
+    exact: true,
+  });
+  await details
+    .getByRole("button", { name: "Food measure", exact: true })
+    .click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(2);
+  await expect(page.getByRole("menuitemradio")).toContainText([
+    "Grams",
+    "Ounces",
+  ]);
+  await page
+    .getByRole("menuitemradio", { name: "Ounces", exact: true })
+    .click();
+  await expect(details.locator(".food-measure-equivalent")).toHaveCount(0);
+  await expect(details.locator(".food-detail-identity")).toHaveCount(0);
+  await details
+    .getByRole("button", { name: "Food measure", exact: true })
+    .click();
+  await page.getByRole("menuitemradio", { name: "Grams", exact: true }).click();
+  await details.getByLabel("Amount", { exact: true }).fill("60");
+  await expect(details).toContainText("204.6 kcal");
+  await details.getByRole("button", { name: "Log food", exact: true }).click();
+  const log = page.getByRole("dialog", { name: "Log food", exact: true });
+  await expect(log.getByLabel("Amount", { exact: true })).toHaveValue("60");
+  await expect(log.getByLabel("Measure", { exact: true })).toHaveText("Grams");
+  await log.getByRole("button", { name: "Log food", exact: true }).click();
+  await expect(log).toHaveCount(0);
+  const entries = (
+    await (await page.request.get("/api/v1/food-entries")).json()
+  ).items;
+  expect(entries[0].quantity).toBeCloseTo(0.6);
+  expect(entries[0].caloriesSnapshot).toBe(341);
+  await page.goto("/food?view=foods&date=2026-11-07&search=Egg%2C%20duck");
+  await page
+    .getByRole("link", { name: "Egg, duck, whole, fresh, raw", exact: true })
+    .click();
+  await details
+    .getByRole("button", { name: "Food measure", exact: true })
+    .click();
+  await page
+    .getByRole("menuitemradio", { name: "Egg (70 g)", exact: true })
+    .click();
+  await details.getByLabel("Amount", { exact: true }).fill("2");
+  await expect(details.locator(".food-measure-caption")).toHaveText(
+    "Measure140 g total",
+  );
+  const amountBox = await details
+    .getByLabel("Amount", { exact: true })
+    .boundingBox();
+  const measureBox = await details
+    .getByRole("button", { name: "Food measure", exact: true })
+    .boundingBox();
+  expect(
+    Math.abs(
+      amountBox!.y + amountBox!.height - measureBox!.y - measureBox!.height,
+    ),
+  ).toBeLessThan(1);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.screenshot({ path: info.outputPath("food-measure-caption.png") });
 });

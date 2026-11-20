@@ -1,10 +1,11 @@
+import { openSection } from "./helpers/navigation";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 test("routines are editable ordered checklists with saved progress", async ({
   page,
-}) => {
+}, info) => {
   const headers = {
     Origin: "http://localhost:3100",
     "Idempotency-Key": randomUUID(),
@@ -21,7 +22,27 @@ test("routines are editable ordered checklists with saved progress", async ({
       })
     ).status(),
   ).toBe(200);
-  await page.goto("/routines");
+  if (info.project.name === "phone")
+    await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/tasks");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Tasks views" })
+      .getByRole("link", { name: "Routines", exact: true }),
+  ).toHaveCount(0);
+  if (info.config.metadata.releaseScope === "preview") {
+    await page
+      .getByRole("button", { name: "Account menu", exact: true })
+      .click();
+    await page.getByRole("link", { name: "Assistant", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Assistant", exact: true, level: 1 }),
+    ).toBeVisible();
+  }
+  await openSection(page, "Routines");
+  await expect(page).toHaveURL(/\/routines$/);
+  await page.goto("/tasks?view=routines");
+  await expect(page).toHaveURL(/\/routines$/);
   await expect(page.getByRole("heading", { name: "Routines" })).toBeVisible();
   await page.getByRole("button", { name: "Add routine" }).click();
   const dialog = page.getByRole("dialog");
@@ -39,7 +60,7 @@ test("routines are editable ordered checklists with saved progress", async ({
   await expect(routine).toBeVisible();
   await routine.getByRole("checkbox", { name: "Brush teeth" }).check();
   await expect(routine).toContainText("1 of 2 steps");
-  await page.reload();
+  await page.goto("/routines");
   await expect(
     routine.getByRole("checkbox", { name: "Brush teeth" }),
   ).toBeChecked();

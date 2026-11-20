@@ -3,6 +3,7 @@ export async function invalidateCalendar(cache: QueryClient) {
   await Promise.all(
     [
       "week",
+      "food",
       "fitness",
       "tasks",
       "calendar-activity",

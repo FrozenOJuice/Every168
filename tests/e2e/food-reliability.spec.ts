@@ -276,7 +276,7 @@ test("food library and history retain loaded rows when a later page fails", asyn
       quantity: 1,
       consumedAt: "2026-10-23T12:00:00Z",
     });
-  await view(page, "Search past entries");
+  await view(page, "History");
   const entries = page.locator(".food-entry-list > li");
   await expect(entries).toHaveCount(20);
   fail = true;

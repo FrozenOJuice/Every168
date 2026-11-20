@@ -25,6 +25,7 @@ async function openPicker(page: Page) {
     "Add plan",
     "Schedule meal",
     "Schedule workout",
+    "Schedule shopping",
   ]);
   await menu
     .getByRole("menuitem", { name: "Schedule workout", exact: true })

@@ -12,7 +12,7 @@ const nutrition = {
 const catalogue = {
   ...nutrition,
   servingAmount: 100,
-  portions: [{ id: "cup", grams: 250 }],
+  portions: [{ id: "cup", label: "Cup", grams: 250 }],
 } as CatalogueFood;
 
 describe("logging nutrition preview", () => {
@@ -42,9 +42,9 @@ describe("logging nutrition preview", () => {
       fiberGSnapshot: null,
     } as FoodEntry;
     expect(
-      logNutritionPreview({ catalogue, entry, quantity: 75 })?.calories,
+      logNutritionPreview({ catalogue, entry, quantity: 0.75 })?.calories,
     ).toBe(75);
-    expect(logNutritionPreview({ entry, quantity: 75 })?.carbsG).toBe(0);
+    expect(logNutritionPreview({ entry, quantity: 0.75 })?.carbsG).toBe(0);
   });
   it("calculates edited ingredient quantities across the full recipe yield", () => {
     const food = {

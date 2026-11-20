@@ -1,18 +1,29 @@
 "use client";
-import { useState } from "react";
+import { GroceryTrips, GroceryTripSchedule } from "./grocery-scheduling";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Check, Circle, Pencil, Trash2 } from "lucide-react";
+import {
+  Check,
+  Circle,
+  Pencil,
+  Trash2,
+  Plus,
+  ShoppingBasket,
+} from "lucide-react";
 import { z } from "zod";
 import {
   groceryGenerateInput,
+  groceryListInput,
   groceryItemInput,
   type GroceryList,
   type GroceryItem,
 } from "@168hours/contracts";
+import { useFieldArray } from "react-hook-form";
+import { GroceryDateRange } from "./grocery-date-range";
 import { addDays, weekRange } from "@168hours/domain-utils";
 import { Form, Field, Submit, useZodForm } from "@/components/ui/form";
 import { EditorHeading, EditorBack } from "@/components/ui/editor-heading";
@@ -89,7 +100,9 @@ export function FoodGroceries({
         {list.isPending ? (
           <Loading />
         ) : (
-          list.data && <GroceryDetails list={list.data} onSelect={onSelect} />
+          list.data && (
+            <GroceryDetails list={list.data} date={date} onSelect={onSelect} />
+          )
         )}
       </>
     );
@@ -111,7 +124,7 @@ export function FoodGroceries({
             disabled={pending}
             onClick={() => onSelect("from-plans")}
           >
-            From planned meals
+            <ShoppingBasket size={18} aria-hidden="true" /> Shop planned meals
           </button>
         </div>
       </div>
@@ -152,6 +165,10 @@ export function FoodGroceries({
     </section>
   );
 }
+const groceryCreatorInput = groceryGenerateInput.safeExtend({
+  items: groceryListInput.shape.items,
+});
+
 function CreateList({
   date,
   generated,
@@ -170,12 +187,16 @@ function CreateList({
     preferences.timezone,
     preferences.weekStartsOn,
   ).weekStart;
-  const form = useZodForm(groceryGenerateInput, {
-    name: generated
-      ? `Groceries · ${formatDate(start, { month: "short", day: "numeric" })}`
-      : "Groceries",
+  const form = useZodForm(groceryCreatorInput, {
+    name: "",
+    items: [],
     from: start,
     to: addDays(start, 6),
+  });
+  const { fields, append, remove } = useFieldArray({
+    control: form.control,
+    name: "items",
+    keyName: "rowKey",
   });
   useFoodDirty(form.formState.isDirty);
   const back = async () => {
@@ -190,19 +211,29 @@ function CreateList({
           <button type="button" className="button" onClick={back}>
             Cancel
           </button>
-          <Submit>{generated ? "Generate list" : "Create list"}</Submit>
+          <Submit>Create list</Submit>
         </>
       }
       onSubmit={async (v, key) => {
         const saved = generated
-          ? await api.generateGroceries(groceryGenerateInput.parse(v), key)
-          : await api.createGroceryList({ name: v.name, items: [] }, key);
+          ? await api.generateGroceries(
+              groceryGenerateInput.parse({
+                name: v.name,
+                from: v.from,
+                to: v.to,
+              }),
+              key,
+            )
+          : await api.createGroceryList(
+              groceryListInput.parse({ name: v.name, items: v.items }),
+              key,
+            );
         await invalidateFood(cache);
         onSelect(saved.id);
       }}
     >
       <EditorHeading
-        title="Create grocery list"
+        title={generated ? "Shop planned meals" : "Create grocery list"}
         back={
           <EditorBack
             label="Back to Groceries"
@@ -211,27 +242,85 @@ function CreateList({
           />
         }
       />
-      <Field name="name" label="List name" />
-      {generated && (
-        <>
-          <div className="form-grid">
-            <Field name="from" label="From" type="date" />
-            <Field name="to" label="Through" type="date" />
+      <Field
+        name="name"
+        label="List name"
+        placeholder="e.g. Weekly shopping"
+        required
+      />
+      {generated ? (
+        <GroceryDateRange date={date} disabled={pending} />
+      ) : (
+        <section className="food-meal-section" aria-label="List items">
+          <div className="food-meal-section-heading">
+            <h3>Items</h3>
+            <button
+              type="button"
+              className="button"
+              disabled={pending || fields.length >= 200}
+              onClick={() =>
+                append(
+                  {
+                    id: crypto.randomUUID(),
+                    name: "",
+                    quantity: null,
+                    unit: "",
+                    checked: false,
+                  },
+                  { focusName: `items.${fields.length}.name` },
+                )
+              }
+            >
+              <Plus size={18} aria-hidden="true" /> Add item
+            </button>
           </div>
-          <p className="muted">
-            Uses the current ingredients and portions of scheduled meals. This
-            saved list stays unchanged when your plans change.
-          </p>
-        </>
+          {!fields.length && <Empty>No items added yet.</Empty>}
+          {fields.map((item, index) => (
+            <div
+              className="grocery-draft-item panel"
+              role="group"
+              aria-label={`Item ${index + 1}`}
+              key={item.rowKey}
+            >
+              <Field name={`items.${index}.name`} label="Item name" required />
+              <Field
+                name={`items.${index}.quantity`}
+                label="Quantity"
+                type="number"
+                optional
+                min={0.000001}
+                max={1e12}
+                step="any"
+              />
+              <Field
+                name={`items.${index}.unit`}
+                label="Unit or size"
+                placeholder="e.g. bags"
+              />
+              <TooltipButton
+                type="button"
+                className="icon-button danger"
+                tooltip="Remove item"
+                aria-label={`Remove item ${index + 1}`}
+                disabled={pending}
+                onClick={() => remove(index)}
+              >
+                <Trash2 size={18} aria-hidden="true" />
+              </TooltipButton>
+            </div>
+          ))}
+        </section>
       )}
     </Form>
   );
 }
 function GroceryDetails({
   list,
+  date,
   onSelect,
 }: {
   list: GroceryList;
+  date: string;
   onSelect: (id: string | null) => void;
 }) {
   const api = useMeasurementApi(),
@@ -242,6 +331,26 @@ function GroceryDetails({
     list: GroceryList;
     item?: GroceryItem;
   } | null>(null);
+  const [scheduling, setScheduling] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  function openItem(item?: GroceryItem) {
+    setEditing({ list, item });
+    requestAnimationFrame(() => {
+      const editor = root.current?.querySelector<HTMLElement>(
+        "[data-grocery-editor]",
+      );
+      editor?.scrollIntoView({ block: "nearest" });
+      editor
+        ?.querySelector<HTMLInputElement>("input")
+        ?.focus({ preventScroll: true });
+    });
+  }
+  const returnFocus = useRef<string | null>(null);
+  function closeItem() {
+    returnFocus.current = editing?.item?.id ?? "add";
+    setEditing(null);
+  }
   const [renaming, setRenaming] = useState<GroceryList | null>(null);
   const save = useCommand({
     mutationFn: (items: GroceryItem[], key: string) =>
@@ -264,140 +373,187 @@ function GroceryDetails({
       onSelect(null);
     },
   });
-  const locked = pending || save.isPending || remove.isPending;
+  const locked =
+    pending || save.isPending || remove.isPending || !!editing || scheduling;
+  useLayoutEffect(() => {
+    if (locked || !returnFocus.current) return;
+    const target =
+      returnFocus.current === "add"
+        ? addButton.current
+        : root.current?.querySelector<HTMLButtonElement>(
+            `[data-item-id="${returnFocus.current}"] [data-grocery-edit]`,
+          );
+    if (!target || target.disabled) return;
+    target.focus({ preventScroll: true });
+    returnFocus.current = null;
+  }, [locked]);
+
   const checked = list.items.filter((i) => i.checked).length;
   return (
-    <section className="form-stack" aria-label="Grocery list">
+    <section ref={root} className="form-stack" aria-label="Grocery list">
       <EditorHeading
         title={list.name}
         back={
           <EditorBack
             label="Back to Groceries"
-            onClick={() => onSelect(null)}
-            disabled={locked}
+            onClick={async () => {
+              if (await canNavigateAway()) onSelect(null);
+            }}
+            disabled={pending || save.isPending || remove.isPending}
           />
         }
       />
-      <div className="row between wrap">
-        <p className="muted" role="status">
-          {checked} of {list.items.length} picked up
-        </p>
-        <div className="row wrap">
+      <div className="form-stack grocery-progress">
+        <div className="row between wrap">
+          <p className="muted" role="status">
+            {checked} of {list.items.length} picked up
+          </p>
           <button
+            ref={addButton}
             className="button primary"
             disabled={locked || list.items.length >= 200}
-            onClick={() => setEditing({ list })}
+            onClick={() => openItem()}
           >
-            Add item
+            <Plus size={18} aria-hidden="true" /> Add item
           </button>
-          <TooltipButton
-            className="icon-button"
-            tooltip="Rename list"
-            aria-label="Rename list"
-            disabled={locked}
-            onClick={() => setRenaming(list)}
-          >
-            <Pencil size={18} />
-          </TooltipButton>
-          <TooltipButton
-            className="icon-button danger"
-            tooltip="Delete list"
-            aria-label="Delete list"
-            disabled={locked}
-            onClick={async () => {
-              if (
-                await confirm(
-                  "Delete this grocery list? Your saved meals and plans stay.",
-                )
-              )
-                remove.mutate(undefined);
-            }}
-          >
-            <Trash2 size={18} />
-          </TooltipButton>
         </div>
+        {list.items.length > 0 && (
+          <progress
+            aria-label="Shopping progress"
+            value={checked}
+            max={list.items.length}
+          />
+        )}
       </div>
       {list.from && (
         <p className="muted">
-          Planned meals: {formatDate(list.from)} – {formatDate(list.to!)}. Saved
-          when generated.
+          Meals scheduled {formatDate(list.from)} – {formatDate(list.to!)}
         </p>
       )}
       <CommandError command={save} />
       <CommandError command={remove} />
+      {editing && !editing.item && (
+        <GroceryItemEditor {...editing} onClose={closeItem} />
+      )}
       {!list.items.length ? (
-        <Empty>No grocery items yet.</Empty>
+        !editing && <Empty>No grocery items yet.</Empty>
       ) : (
         <ul className="grocery-items">
-          {list.items.map((item) => (
-            <li key={item.id} data-checked={item.checked}>
-              <TooltipButton
-                className="icon-button"
-                tooltip={
-                  item.checked
-                    ? `Mark ${item.name} as needed`
-                    : `Mark ${item.name} as picked up`
-                }
-                aria-label={
-                  item.checked
-                    ? `Mark ${item.name} as needed`
-                    : `Mark ${item.name} as picked up`
-                }
-                aria-pressed={item.checked}
-                disabled={locked}
-                onClick={() =>
-                  save.mutate(
-                    list.items.map((i) =>
-                      i.id === item.id ? { ...i, checked: !i.checked } : i,
-                    ),
-                  )
-                }
+          {list.items.map((item) =>
+            editing?.item?.id === item.id ? (
+              <li key={item.id} className="grocery-editing-row">
+                <GroceryItemEditor {...editing} onClose={closeItem} />
+              </li>
+            ) : (
+              <li
+                key={item.id}
+                data-item-id={item.id}
+                data-checked={item.checked}
               >
-                {item.checked ? <Check size={20} /> : <Circle size={20} />}
-              </TooltipButton>
-              <div className="grocery-item-label">
-                <strong>{item.name}</strong>
-                {(item.quantity !== null || item.unit) && (
-                  <span className="muted">
-                    {item.quantity === null ? "" : number(item.quantity)}
-                    {item.unit ? ` ${item.unit}` : ""}
-                  </span>
-                )}
-              </div>
-              <div className="row">
                 <TooltipButton
                   className="icon-button"
-                  tooltip={`Edit ${item.name}`}
-                  aria-label={`Edit ${item.name}`}
+                  tooltip={
+                    item.checked
+                      ? `Mark ${item.name} as needed`
+                      : `Mark ${item.name} as picked up`
+                  }
+                  aria-label={
+                    item.checked
+                      ? `Mark ${item.name} as needed`
+                      : `Mark ${item.name} as picked up`
+                  }
+                  aria-pressed={item.checked}
                   disabled={locked}
-                  onClick={() => setEditing({ list, item })}
+                  onClick={() =>
+                    save.mutate(
+                      list.items.map((i) =>
+                        i.id === item.id ? { ...i, checked: !i.checked } : i,
+                      ),
+                    )
+                  }
                 >
-                  <Pencil size={18} />
+                  {item.checked ? <Check size={20} /> : <Circle size={20} />}
                 </TooltipButton>
-                <TooltipButton
-                  className="icon-button danger"
-                  tooltip={`Remove ${item.name}`}
-                  aria-label={`Remove ${item.name}`}
-                  disabled={locked}
-                  onClick={async () => {
-                    if (await confirm(`Remove ${item.name} from this list?`))
-                      save.mutate(list.items.filter((i) => i.id !== item.id));
-                  }}
-                >
-                  <Trash2 size={18} />
-                </TooltipButton>
-              </div>
-            </li>
-          ))}
+                <div className="grocery-item-label">
+                  <strong>{item.name}</strong>
+                  {(item.quantity !== null || item.unit) && (
+                    <span className="muted">
+                      {item.quantity === null ? "" : number(item.quantity)}
+                      {item.unit ? ` ${item.unit}` : ""}
+                    </span>
+                  )}
+                </div>
+                <div className="row">
+                  <TooltipButton
+                    className="icon-button"
+                    tooltip={`Edit ${item.name}`}
+                    aria-label={`Edit ${item.name}`}
+                    disabled={locked}
+                    data-grocery-edit
+                    onClick={() => openItem(item)}
+                  >
+                    <Pencil size={18} />
+                  </TooltipButton>
+                  <TooltipButton
+                    className="icon-button danger"
+                    tooltip={`Remove ${item.name}`}
+                    aria-label={`Remove ${item.name}`}
+                    disabled={locked}
+                    onClick={async () => {
+                      if (await confirm(`Remove ${item.name} from this list?`))
+                        save.mutate(list.items.filter((i) => i.id !== item.id));
+                    }}
+                  >
+                    <Trash2 size={18} />
+                  </TooltipButton>
+                </div>
+              </li>
+            ),
+          )}
         </ul>
       )}
-      {editing && (
-        <FoodDialog
-          title={editing.item ? "Edit grocery item" : "Add grocery item"}
-          onClose={() => setEditing(null)}
+      <GroceryTrips listId={list.id} />
+      <div className="food-meal-section action-row grocery-list-actions">
+        <button
+          type="button"
+          className="button"
+          disabled={locked}
+          onClick={() => setScheduling(true)}
         >
-          <GroceryItemForm {...editing} onSaved={() => setEditing(null)} />
-        </FoodDialog>
+          Schedule shopping
+        </button>
+        <TooltipButton
+          className="button"
+          tooltip="Rename list"
+          aria-label="Rename list"
+          disabled={locked}
+          onClick={() => setRenaming(list)}
+        >
+          <Pencil size={18} aria-hidden="true" /> Rename list
+        </TooltipButton>
+        <TooltipButton
+          className="button danger"
+          tooltip="Delete list"
+          aria-label="Delete list"
+          disabled={locked}
+          onClick={async () => {
+            if (
+              await confirm(
+                "Delete this grocery list? Scheduled shopping trips stay in Calendar without this list.",
+              )
+            )
+              remove.mutate(undefined);
+          }}
+        >
+          <Trash2 size={18} aria-hidden="true" /> Delete list
+        </TooltipButton>
+      </div>
+      {scheduling && (
+        <GroceryTripSchedule
+          list={list}
+          date={date}
+          onClose={() => setScheduling(false)}
+        />
       )}
       {renaming && (
         <FoodDialog
@@ -407,6 +563,27 @@ function GroceryDetails({
           <RenameList list={renaming} onSaved={() => setRenaming(null)} />
         </FoodDialog>
       )}
+    </section>
+  );
+}
+function GroceryItemEditor({
+  list,
+  item,
+  onClose,
+}: {
+  list: GroceryList;
+  item?: GroceryItem;
+  onClose: () => void;
+}) {
+  return (
+    <section
+      className="panel form-stack grocery-inline-editor"
+      data-grocery-editor
+      aria-label={item ? `Edit ${item.name}` : "Add grocery item"}
+    >
+      <FoodPageFormScope message="Your unsaved grocery item changes will be discarded.">
+        <GroceryItemForm list={list} item={item} onSaved={onClose} />
+      </FoodPageFormScope>
     </section>
   );
 }
@@ -422,6 +599,7 @@ function GroceryItemForm({
   const api = useMeasurementApi(),
     cache = useQueryClient(),
     pending = useFoodWritePending();
+  const confirm = useConfirm();
   const form = useZodForm(groceryItemInput, {
     id: item?.id ?? crypto.randomUUID(),
     name: item?.name ?? "",
@@ -448,20 +626,35 @@ function GroceryItemForm({
         onSaved();
       }}
     >
-      <Field name="name" label="Item name" />
-      <div className="form-grid">
+      <div className="grocery-item-fields">
+        <Field name="name" label="Item name" required />
         <Field
           name="quantity"
-          label="Quantity (optional)"
+          label="Quantity"
           type="number"
           optional
           min={0.000001}
           max={1e12}
           step="any"
         />
-        <Field name="unit" label="Unit or size (optional)" />
+        <Field name="unit" label="Unit or size" placeholder="e.g. bags" />
       </div>
-      <Submit>{item ? "Save item" : "Add item"}</Submit>
+      <div className="editor-actions">
+        <button
+          type="button"
+          className="button"
+          onClick={async () => {
+            if (
+              !form.formState.isDirty ||
+              (await confirm("Discard unsaved item changes?"))
+            )
+              onSaved();
+          }}
+        >
+          Cancel
+        </button>
+        <Submit>{item ? "Save item" : "Add item"}</Submit>
+      </div>
     </Form>
   );
 }

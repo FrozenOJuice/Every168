@@ -133,6 +133,7 @@ export function nutritionRepository(db: Database) {
           plan: mealPlans,
           archivedAt: foods.archivedAt,
           caloriesSnapshot: foods.calories,
+          additionalNutrientsSnapshot: foods.additionalNutrients,
           proteinGSnapshot: foods.proteinG,
           carbsGSnapshot: foods.carbsG,
           fatGSnapshot: foods.fatG,
@@ -234,6 +235,7 @@ export function nutritionRepository(db: Database) {
           proteinG: null,
           carbsG: null,
           fatG: null,
+          fiberG: null,
         }
       );
     },

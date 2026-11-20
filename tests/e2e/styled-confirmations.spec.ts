@@ -177,7 +177,7 @@ for (const fallback of [false, true]) {
 
 test("legacy task discard, imperative navigation, template rename and delete use styled dialogs", async ({
   page,
-}, info) => {
+}) => {
   const { native, write } = await account(page);
   await write("/api/v1/time-blocks", {
     title: "Keep this planned block",
@@ -228,43 +228,26 @@ test("legacy task discard, imperative navigation, template rename and delete use
   await deletion.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(renamed).toHaveCount(0);
   await page.goto("/tasks");
-  await page.getByRole("button", { name: "New task", exact: true }).click();
-  const task = page.getByRole("dialog", { name: "Create task", exact: true });
+  await page.getByRole("link", { name: "New task", exact: true }).click();
+  const task = page.getByRole("region", { name: "Create task", exact: true });
   await task
-    .getByLabel("Task title", { exact: true })
+    .getByLabel("Task name", { exact: true })
     .fill("Retain this task draft");
-  await task.getByRole("button", { name: "Close dialog", exact: true }).click();
+  await task.getByRole("link", { name: "Back to Tasks", exact: true }).click();
   const discard = page.getByRole("dialog", {
-    name: "Discard unsaved changes?",
+    name: "Discard changes?",
     exact: true,
   });
   await discard
     .getByRole("button", { name: "Keep editing", exact: true })
     .click();
-  await expect(task.getByLabel("Task title", { exact: true })).toHaveValue(
+  await expect(task.getByLabel("Task name", { exact: true })).toHaveValue(
     "Retain this task draft",
   );
-  await task.getByRole("button", { name: "Close dialog", exact: true }).click();
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(task).not.toBeVisible();
-  await page
-    .getByLabel("Quick task title", { exact: true })
-    .fill("Unsaved quick capture");
-  if (info.project.name === "phone")
-    await page.getByRole("button", { name: "Day", exact: true }).click();
-  await page.getByRole("link", { name: "Open Calendar", exact: true }).click();
-  const navigation = page.getByRole("dialog", {
-    name: "Discard changes?",
-    exact: true,
-  });
-  await navigation
-    .getByRole("button", { name: "Keep editing", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/tasks/);
-  await page.getByRole("link", { name: "Open Calendar", exact: true }).click();
-  await navigation
+  await task.getByRole("link", { name: "Back to Tasks", exact: true }).click();
+  await discard
     .getByRole("button", { name: "Discard changes", exact: true })
     .click();
-  await expect(page).not.toHaveURL(/\/tasks/);
+  await expect(task).not.toBeVisible();
   expect(native).toEqual([]);
 });

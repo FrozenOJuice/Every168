@@ -135,14 +135,16 @@ export function FoodPicker({
           >
             <Plus size={16} aria-hidden="true" /> Create food
           </button>
-          <button
-            type="button"
-            className="button food-filter-button"
-            aria-pressed={archived}
-            onClick={() => setArchived(!archived)}
-          >
-            <Archive size={16} aria-hidden="true" /> Archived foods
-          </button>
+          {!ingredientPicker && (
+            <button
+              type="button"
+              className="button food-filter-button"
+              aria-pressed={archived}
+              onClick={() => setArchived(!archived)}
+            >
+              <Archive size={16} aria-hidden="true" /> Archived foods
+            </button>
+          )}
         </div>
       )}
       <CommandError command={action} />

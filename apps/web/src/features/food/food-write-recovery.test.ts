@@ -147,7 +147,7 @@ it("retains direct catalogue references and goal revisions in recovery", async (
   vi.stubGlobal("fetch", fetch);
   await expect(
     recovery.foodApi.saveNutritionGoals(
-      { calories: 2000, proteinG: null, carbsG: null, fatG: null },
+      { calories: 2000, proteinG: null, carbsG: null, fatG: null, fiberG: 30 },
       1,
       key,
     ),
@@ -166,8 +166,10 @@ it("retains direct catalogue references and goal revisions in recovery", async (
         proteinG: null,
         carbsG: null,
         fatG: null,
+        fiberG: 30,
       }),
     );
+  expect(JSON.parse(recovery.pendingFoodWrite()!.body!).fiberG).toBe(30);
   expect(await recovery.retryFoodWrite()).toEqual({ view: "day" });
   expect(recovery.pendingFoodWrite()).toBeNull();
   expect(
@@ -393,4 +395,37 @@ it("validates grocery generation and scoped list saves and restores the created 
     view: "groceries",
     groceryId: null,
   });
+});
+
+it("retains a revision-checked grocery trip and rejects invalid replay commands", async () => {
+  const recovery = await import("./food-write-recovery");
+  const command = {
+    owner,
+    path: `/api/v1/grocery-lists/${crypto.randomUUID()}/trips`,
+    method: "POST",
+    key: crypto.randomUUID(),
+    version: '\"1\"',
+    body: JSON.stringify({
+      startsAt: "2026-11-07T18:00:00Z",
+      endsAt: "2026-11-07T19:00:00Z",
+      notes: null,
+    }),
+  };
+  expect(recovery.parseFoodWrite(command)).toEqual(command);
+  expect(() =>
+    recovery.parseFoodWrite({ ...command, version: null }),
+  ).toThrow();
+  expect(() =>
+    recovery.parseFoodWrite({ ...command, method: "PUT" }),
+  ).toThrow();
+  expect(() =>
+    recovery.parseFoodWrite({
+      ...command,
+      body: JSON.stringify({
+        startsAt: "2026-11-07T19:00:00Z",
+        endsAt: "2026-11-07T18:00:00Z",
+        notes: null,
+      }),
+    }),
+  ).toThrow();
 });

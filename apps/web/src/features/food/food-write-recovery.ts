@@ -1,6 +1,8 @@
 import { createClient } from "@168hours/api-client";
 import { z } from "zod";
 import {
+  groceryTripInput,
+  groceryTripSchema,
   groceryListInput,
   groceryListSchema,
   groceryGenerateInput,
@@ -31,7 +33,7 @@ const prefix = "168hours:food-write:v1:";
 export const foodWriteEvent = "168hours:food-write";
 const uuid = "[0-9a-f-]{36}";
 const pathPattern = new RegExp(
-  `^/api/v1/(?:grocery-lists(?:/from-plans|/${uuid})?|meal-plans(?:/${uuid}(?:/(?:log|copy))?)?|food-catalogue/${uuid}/favourite|nutrition-goals|foods(?:/${uuid}(?:/(?:archive|restore|favourite))?)?|food-preparations(?:/${uuid})?|food-entries(?:/quick|/${uuid}(?:/repeat)?)?|(?:water|weight)-entries(?:/${uuid})?)$`,
+  `^/api/v1/(?:grocery-lists(?:/from-plans|/${uuid}(?:/trips)?)?|meal-plans(?:/${uuid}(?:/(?:log|copy))?)?|food-catalogue/${uuid}/favourite|nutrition-goals|foods(?:/${uuid}(?:/(?:archive|restore|favourite))?)?|food-preparations(?:/${uuid})?|food-entries(?:/quick|/${uuid}(?:/repeat)?)?|(?:water|weight)-entries(?:/${uuid})?)$`,
   "i",
 );
 export const foodWriteSchema = z.object({
@@ -75,7 +77,9 @@ export function parseFoodWrite(value: unknown): FoodWrite {
   )
     throw new Error("Invalid Food revision");
   if (resource === "grocery-lists") {
-    if (create)
+    if (id && action === "trips" && p.method === "POST")
+      groceryTripInput.parse(body);
+    else if (create)
       (id === "from-plans" ? groceryGenerateInput : groceryListInput).parse(
         body,
       );
@@ -245,6 +249,14 @@ export async function retryFoodWrite() {
       : null;
   if (p.path.endsWith("/nutrition-goals")) return { view: "day" as const };
   const data: unknown = await response.json();
+  if (p.path.endsWith("/trips")) {
+    const trip = groceryTripSchema.parse(data);
+    return {
+      view: "groceries" as const,
+      groceryId: trip.groceryListId,
+      at: trip.block.startsAt,
+    };
+  }
   if (p.path.includes("/grocery-lists"))
     return {
       view: "groceries" as const,

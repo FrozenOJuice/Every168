@@ -1,7 +1,7 @@
 "use client";
 import { CalendarGroceryScheduler } from "./grocery-scheduling";
 import type { FoodAmount } from "./food-amount";
-import { useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import { useScrollbarInset } from "@/lib/use-scrollbar-inset";
 import Link from "next/link";
 import { CalendarDays, Plus, SlidersHorizontal } from "lucide-react";
@@ -38,7 +38,11 @@ import { FoodDetails } from "./food-details";
 import type { FoodReference } from "./food-links";
 import { FoodEditorPage } from "./food-editor-page";
 import { FoodGroceries } from "./food-groceries";
-import { MealScheduler, PlannedMeals } from "./meal-scheduling";
+import {
+  MealScheduler,
+  PlannedMeals,
+  usePlannedMeals,
+} from "./meal-scheduling";
 import { FoodLibrary } from "./food-library";
 import { FoodNutrition, NutritionGoalsEditor } from "./food-nutrition";
 import { FoodEntries, FoodHistory } from "./food-entries";
@@ -115,6 +119,16 @@ function FoodWorkspace({
     selected === "foods"
       ? selected
       : "day";
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && active && nav.scrollWidth > nav.clientWidth)
+      nav.scrollLeft +=
+        active.getBoundingClientRect().left -
+        nav.getBoundingClientRect().left -
+        (nav.clientWidth - active.offsetWidth) / 2;
+  }, [view]);
   const [schedule, setSchedule] = useState<{ food?: Food } | null>(null);
   const [shopSchedule, setShopSchedule] = useState(false);
   const [dayOpen, setDayOpen] = useState(false);
@@ -156,6 +170,17 @@ function FoodWorkspace({
       );
     else router.push(activity.href);
   };
+  const plans = usePlannedMeals(date, view === "day");
+  const plannedMeals = (
+    <PlannedMeals
+      q={plans}
+      date={date}
+      onSchedule={() => setSchedule({})}
+      onSaved={(savedDate) => {
+        if (savedDate !== date) router.push(url("day", savedDate));
+      }}
+    />
+  );
   const dayPanel = (
     <DomainDayPanel
       domain="Food"
@@ -172,7 +197,7 @@ function FoodWorkspace({
       date={date}
       onDate={(value) => {
         if (writePending) return;
-        if (mealId || foodId || foodDetail) {
+        if (mealId || mealDetailId || foodId || foodDetail) {
           const next = new URLSearchParams(params.toString());
           next.set("date", value);
           router.push(`${pathname}?${next}`);
@@ -203,10 +228,14 @@ function FoodWorkspace({
       >
         <h1 className="sr-only">Food</h1>
         <div className="domain-workspace-tools">
-          <nav className="domain-nav food-nav" aria-label="Food navigation">
+          <nav
+            ref={navRef}
+            className="domain-nav food-nav"
+            aria-label="Food navigation"
+          >
             {(
               [
-                ["day", "Today"],
+                ["day", "Diary"],
                 ["meals", "Meals"],
                 ["foods", "Foods"],
                 ["groceries", "Groceries"],
@@ -293,20 +322,16 @@ function FoodWorkspace({
                   <div className="food-section-heading">
                     <div>
                       <h2>
-                        {date === today
-                          ? "Today’s nutrition"
-                          : `Nutrition for ${formatDate(date, { month: "short", day: "numeric", year: "numeric" })}`}
+                        {date === today ? "Today · " : ""}
+                        {formatDate(date, {
+                          weekday: "short",
+                          month: "long",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
                       </h2>
                     </div>
                     <div className="food-log-actions">
-                      <Link
-                        className="button"
-                        href={url("targets")}
-                        aria-label="Edit nutrition targets"
-                      >
-                        <SlidersHorizontal size={17} aria-hidden="true" />
-                        Targets
-                      </Link>
                       <button
                         className="button primary"
                         disabled={writePending}
@@ -331,7 +356,24 @@ function FoodWorkspace({
                           retry={() => void q.refetch()}
                         />
                       )}
-                      <FoodNutrition daily={q.data!} />
+                      <FoodNutrition
+                        daily={q.data!}
+                        diaryAction={
+                          <Link
+                            className="button"
+                            href={url("targets")}
+                            aria-label="Edit nutrition targets"
+                          >
+                            <SlidersHorizontal size={17} aria-hidden="true" />
+                            Targets
+                          </Link>
+                        }
+                      />
+                    </>
+                  )}
+                  {plans.data?.length ? plannedMeals : null}
+                  {q.data && (
+                    <>
                       <div className="food-log-heading">
                         <h2>Food log</h2>
                         <span>
@@ -350,14 +392,7 @@ function FoodWorkspace({
                       )}
                     </>
                   )}
-                  <PlannedMeals
-                    date={date}
-                    onSchedule={() => setSchedule({})}
-                    onSaved={(savedDate) => {
-                      if (savedDate !== date)
-                        router.push(url("day", savedDate));
-                    }}
-                  />
+                  {!plans.data?.length && plannedMeals}
                 </section>
               </div>
               <aside
@@ -489,6 +524,7 @@ function FoodWorkspace({
               entry={modal.entry}
               repeat={modal.repeat}
               onSaved={logged}
+              allowAnother={!modal.entry}
             />
           ) : modal.type === "measurementHistory" ? (
             <MeasurementHistory kind={modal.kind} through={date} />

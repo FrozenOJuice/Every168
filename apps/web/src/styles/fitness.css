@@ -505,6 +505,15 @@
 .fitness-training-overview .fitness-section-heading {
   margin-bottom: var(--space-4);
 }
+#my-workouts > .fitness-section-heading,
+.fitness-workout-header-actions {
+  flex-wrap: wrap;
+}
+.fitness-workout-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--action-gap);
+}
 .fitness-empty-workout {
   margin-top: var(--space-3);
 }
@@ -806,7 +815,7 @@
 }
 .fitness-week-toolbar .fitness-week-date {
   min-width: 0;
-  white-space: normal;
+  white-space: nowrap;
 }
 .fitness-week-totals {
   display: grid;
@@ -844,11 +853,23 @@
     padding-inline: var(--space-3);
   }
   .fitness-week-controls {
+    flex-wrap: wrap;
     width: 100%;
     justify-content: flex-end;
   }
 }
 @media (max-width: 480px) {
+  .fitness-week-heading {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .fitness-week-controls {
+    display: contents;
+  }
+  .fitness-week-toolbar {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
   .fitness-week-toolbar {
     gap: var(--space-1);
   }
@@ -3231,7 +3252,7 @@
 /* Live logging keeps the active set and session context easy to reach. */
 .fitness-live-status {
   position: sticky;
-  top: 0;
+  top: var(--workspace-nav-height);
   z-index: 4;
   padding: var(--space-3);
   border: 1px solid var(--border);
@@ -3347,11 +3368,6 @@
   }
   .fitness-live-step-actions > .primary {
     flex: 1;
-  }
-}
-@media (max-width: 900px) {
-  .fitness-live-status {
-    top: 64px;
   }
 }
 .fitness-live-status progress {
@@ -4586,8 +4602,19 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-3);
   }
-  .fitness-live-status-actions {
-    grid-column: 1 / -1;
+  .fitness-live-status {
+    padding: var(--space-2);
+  }
+  .fitness-live-status .fitness-rest,
+  .fitness-live-status-summary {
+    margin-top: var(--space-1);
+  }
+  .fitness-live-status-actions .button {
+    padding-inline: var(--space-2);
+  }
+  .fitness-live-exercise-menu {
+    width: 100%;
+    max-height: min(280px, 40dvh);
   }
   .fitness-live-status-actions > button {
     flex: 1;
@@ -4769,4 +4796,98 @@
     minmax(calc(2 * var(--control-height) + var(--action-gap)), 1fr)
     minmax(0, max-content)
     minmax(calc(2 * var(--control-height) + var(--action-gap)), 1fr);
+}
+
+.fitness-set-note {
+  margin: var(--space-1) 0;
+  min-width: 0;
+}
+.fitness-set-note summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  min-height: 2rem;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.fitness-set-note[open] summary {
+  color: var(--foreground);
+}
+.fitness-set-note textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.fitness-set-note label:not(.sr-only),
+.fitness-target-choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+.fitness-target-choice small {
+  display: block;
+}
+.fitness-next-notes {
+  border-inline-start: 3px solid var(--primary);
+  padding-inline-start: var(--space-3);
+}
+.fitness-next-notes p,
+.fitness-review-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fitness-next-notes button {
+  margin-inline-start: var(--space-2);
+}
+
+.fitness-program-shortcut {
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.fitness-program-shortcut > .row {
+  flex-wrap: wrap;
+}
+
+.fitness-program-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-section);
+}
+.fitness-program-card-heading > strong {
+  margin-right: auto;
+}
+.fitness-program-status {
+  font-size: var(--text-caption);
+  background: var(--muted);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+}
+.fitness-program-card-next {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.fitness-live-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-section);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fitness-live-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--action-gap);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.fitness-live-stack-row > .fitness-set-note {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-1);
 }

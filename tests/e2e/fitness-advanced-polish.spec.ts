@@ -68,6 +68,29 @@ test("Advanced copies set units, keeps phone values readable and contains its fo
   await expect(reset).toHaveCSS("border-color", "rgb(223, 227, 220)");
   const sets = card.getByRole("group", { name: /^Set \d+$/ });
   const source = sets.nth(2);
+  const scroll = card.locator(".fitness-workout-set-list");
+  expect(await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  const header = page.getByRole("heading", {
+    name: "Edit workout",
+    exact: true,
+  });
+  const headerY = (await header.boundingBox())!.y;
+  await source.scrollIntoViewIfNeeded();
+  expect((await header.boundingBox())!.y).toBeCloseTo(headerY, 0);
+  if (info.project.name === "desktop") {
+    const input = await source
+      .locator(".fitness-number-control")
+      .first()
+      .boundingBox();
+    for (const name of ["Measurements for set 3", "Remove set 3"]) {
+      const button = await source
+        .getByRole("button", { name, exact: true })
+        .boundingBox();
+      expect(Math.abs(button!.y - input!.y)).toBeLessThan(2);
+    }
+  }
   const choose = async (row: Locator, label: string, unit: string) => {
     await row.getByRole("button", { name: label, exact: true }).click();
     await page

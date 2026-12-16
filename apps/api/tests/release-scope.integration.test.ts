@@ -52,11 +52,11 @@ it("enables Food and Tasks in normal scope while other unfinished areas remain g
   expect(
     feed.entries.map((e: { source: { type: string } }) => e.source.type),
   ).toContain("food_entry");
-  for (const path of ["dashboard", "training-programs"])
+  for (const path of ["dashboard"])
     await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(404);
 });
 
-it("defers program APIs while retaining preview programs and ordinary workouts", async () => {
+it("opens existing training programs and reusable workouts in Core", async () => {
   const { cookie } = await signUp();
   const preview = await serve({
     config: { ...deps.config, RELEASE_SCOPE: "preview" },
@@ -92,25 +92,8 @@ it("defers program APIs while retaining preview programs and ordinary workouts",
     "training-programs",
     `training-programs/${program.id}`,
     `training-programs/${program.id}/history`,
-    `training-program-for-session/${workout.id}`,
   ])
-    await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(404);
-  for (const [method, suffix] of [
-    ["post", ""],
-    ["put", `/${program.id}`],
-    ["delete", `/${program.id}`],
-    ["post", `/${program.id}/begin`],
-    ["post", `/${program.id}/schedule`],
-    ["post", `/${program.id}/skip`],
-    ["post", `/${program.id}/pause`],
-  ] as const)
-    await request(app)
-      [method](`/api/v1/training-programs${suffix}`)
-      .set("Cookie", cookie)
-      .set("Origin", origin)
-      .set(commandHeaders(program.version))
-      .send({})
-      .expect(404);
+    await request(app).get(`/api/v1/${path}`).set("Cookie", cookie).expect(200);
   await request(preview)
     .get(`/api/v1/training-programs/${program.id}`)
     .set("Cookie", cookie)

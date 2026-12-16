@@ -59,7 +59,7 @@ test("History replaces Planner, reviews daily nutrition and corrects recorded en
   await page.goto("/food?date=2026-11-02");
   const nav = page.getByRole("navigation", { name: "Food navigation" });
   await expect(nav.getByRole("link")).toHaveText([
-    "Today",
+    "Diary",
     "Meals",
     "Foods",
     "Groceries",
@@ -70,7 +70,7 @@ test("History replaces Planner, reviews daily nutrition and corrects recorded en
     nav.getByRole("link", { name: "History", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
-    nav.getByRole("link", { name: "Today", exact: true }),
+    nav.getByRole("link", { name: "Diary", exact: true }),
   ).not.toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("region", {
@@ -187,6 +187,7 @@ test("repeating meals remain schedulable and editable from Today with exact reco
     .click();
   await expect(planned).toContainText("Rice bowl");
   await page.goto("/food?date=2026-11-04");
+  await planned.getByText("More actions", { exact: true }).click();
   await planned
     .getByRole("button", { name: "Reschedule", exact: true })
     .click();
@@ -208,6 +209,7 @@ test("repeating meals remain schedulable and editable from Today with exact reco
   await expect(planned).toContainText("2 portions");
   await page.goto("/food?date=2026-11-02");
   await expect(planned).toContainText("1 portion");
+  await planned.getByText("More actions", { exact: true }).click();
   await planned.getByRole("button", { name: "Copy meal", exact: true }).click();
   const copy = page.getByRole("dialog", {
     name: "Copy planned meal",

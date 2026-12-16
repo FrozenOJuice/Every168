@@ -109,10 +109,12 @@ export const calendarSeries = pgTable(
     dateSpan: integer("date_span").notNull().default(1),
     timezone: text("timezone").notNull(),
     startDate: date("start_date").notNull(),
-    untilDate: date("until_date").notNull(),
+    untilDate: date("until_date"),
     startMinute: integer("start_minute").notNull(),
     durationMinutes: integer("duration_minutes").notNull(),
-    frequency: text("frequency", { enum: ["daily", "weekly"] }).notNull(),
+    frequency: text("frequency", {
+      enum: ["daily", "weekly", "monthly", "yearly"],
+    }).notNull(),
     interval: integer("interval").notNull(),
     weekdays: integer("weekdays").array().notNull(),
     excludedDates: date("excluded_dates")
@@ -140,7 +142,7 @@ export const calendarSeries = pgTable(
     ),
     check(
       "calendar_series_rule",
-      sql`isfinite(${t.startDate}) and isfinite(${t.untilDate}) and ${t.untilDate}-${t.startDate} between 0 and 365 and ${t.startMinute} between 0 and 1439 and ${t.durationMinutes} between 1 and 44640 and ${t.frequency} in ('daily','weekly') and ${t.interval} between 1 and 52 and cardinality(${t.weekdays}) between 1 and 7 and ${t.weekdays}<@array[0,1,2,3,4,5,6] and array_position(${t.weekdays},null) is null and cardinality(${t.excludedDates})<=366 and array_position(${t.excludedDates},null) is null`,
+      sql`isfinite(${t.startDate}) and (${t.untilDate} is null or (isfinite(${t.untilDate}) and ${t.untilDate}>=${t.startDate})) and ${t.startMinute} between 0 and 1439 and ${t.durationMinutes} between 1 and 44640 and ${t.frequency} in ('daily','weekly','monthly','yearly') and ${t.interval} between 1 and 52 and cardinality(${t.weekdays}) between 1 and 7 and ${t.weekdays}<@array[0,1,2,3,4,5,6] and array_position(${t.weekdays},null) is null and array_position(${t.excludedDates},null) is null`,
     ),
   ],
 );

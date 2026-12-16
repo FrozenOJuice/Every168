@@ -60,6 +60,76 @@ function api(cookie: string) {
         .set(commandHeaders(version)),
   };
 }
+it("loads open yearly plans on demand, scopes them to the owner, and undoes creation after browsing", async () => {
+  const a = api((await signUp()).cookie),
+    b = api((await signUp()).cookie);
+  const created = (
+    await a
+      .post("calendar/series", {
+        ...rule,
+        timezone: "UTC",
+        startDate: "2024-02-29",
+        untilDate: null,
+        frequency: "yearly",
+      })
+      .expect(201)
+  ).body;
+  const search = "calendar/search?q=Repeat&from=2032-02-01&to=2032-02-29";
+  expect((await b.get(search).expect(200)).body.items).toHaveLength(0);
+  const hits = (await a.get(search).expect(200)).body.items;
+  expect(hits).toHaveLength(1);
+  expect(hits[0].item.occurrenceDate).toBe("2032-02-29");
+  const pathname = "weeks/2032-02-29";
+  const [first, second, other] = await Promise.all([
+    a.get(pathname).expect(200),
+    a.get(pathname).expect(200),
+    b.get(pathname).expect(200),
+  ]);
+  expect(first.body.blocks).toHaveLength(1);
+  expect(first.body.blocks[0].occurrenceDate).toBe("2032-02-29");
+  expect(second.body.blocks[0].id).toBe(first.body.blocks[0].id);
+  expect(other.body.blocks).toHaveLength(0);
+  await a
+    .post("calendar/series/undo", {
+      undoId: created.undoId,
+      blocks: created.blocks,
+      items: created.items,
+    })
+    .expect(200);
+  expect((await a.get(pathname)).body.blocks).toHaveLength(0);
+});
+it("pages across date windows for future all-day occurrences without first browsing them", async () => {
+  const a = api((await signUp()).cookie);
+  await a
+    .post("calendar/series", {
+      ...rule,
+      kind: "all_day",
+      startDate: "2025-11-15",
+      untilDate: null,
+      frequency: "yearly",
+    })
+    .expect(201);
+  const path =
+    "calendar/search?q=Repeat&kind=all_day&from=2031-01-01&to=2032-12-31&limit=1";
+  const first = (await a.get(path).expect(200)).body;
+  expect(
+    first.items.map(
+      (r: SearchRecord) => r.kind === "item" && r.item.occurrenceDate,
+    ),
+  ).toEqual(["2032-11-15"]);
+  expect(first.nextCursor).toBeTruthy();
+  const second = (
+    await a
+      .get(path + "&cursor=" + encodeURIComponent(first.nextCursor))
+      .expect(200)
+  ).body;
+  expect(
+    second.items.map(
+      (r: SearchRecord) => r.kind === "item" && r.item.occurrenceDate,
+    ),
+  ).toEqual(["2031-11-15"]);
+  expect(second.nextCursor).toBeNull();
+});
 it("materializes local recurrence, protects series revisions, and preserves actuals and deleted exceptions", async () => {
   const a = api((await signUp()).cookie),
     b = api((await signUp()).cookie),

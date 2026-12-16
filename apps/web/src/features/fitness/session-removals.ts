@@ -18,6 +18,33 @@ export function removedResults(
     );
   }).length;
 }
+function removedNotes(before: ExerciseDraft[], after: ExerciseDraft[]) {
+  let count = 0;
+  for (const exercise of before) {
+    const kept = after.find((row) => key(row) === key(exercise));
+    if (!kept && exercise.liveNote?.trim()) count++;
+    count += exercise.sets.filter(
+      (set) =>
+        set.liveNote?.trim() &&
+        !kept?.sets.some((row) => key(row) === key(set)),
+    ).length;
+  }
+  return count;
+}
+export function removalSummary(
+  before: ExerciseDraft[],
+  after: ExerciseDraft[],
+  setLabel: "logged" | "recorded" = "recorded",
+) {
+  const sets = removedResults(before, after);
+  const notes = removedNotes(before, after);
+  return [
+    sets && `${sets} ${setLabel} ${sets === 1 ? "set" : "sets"}`,
+    notes && `${notes} ${notes === 1 ? "note" : "notes"}`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+}
 export function applyRemoval(
   current: ExerciseDraft[],
   before: ExerciseDraft[],

@@ -4,7 +4,7 @@ import { parseExerciseWorkoutReturn } from "./exercise-workout-return";
 import { parseCalendarReturn } from "../planning/calendar-return";
 
 const route =
-  /^\/fitness(?:\/(?:history|exercises(?:\/(?:[0-9a-f-]{36}|catalog\/[a-zA-Z0-9_-]+))?|session\/[0-9a-f-]{36}|workout\/(?:new|[0-9a-f-]{36})))?$/;
+  /^\/fitness(?:\/(?:history|programs(?:\/(?:new|[0-9a-f-]{36}(?:\/edit)?))?|exercises(?:\/(?:[0-9a-f-]{36}|catalog\/[a-zA-Z0-9_-]+))?|session\/[0-9a-f-]{36}|workout\/(?:new|[0-9a-f-]{36})))?$/;
 export function fitnessHref(value: unknown): string | undefined {
   if (
     typeof value !== "string" ||

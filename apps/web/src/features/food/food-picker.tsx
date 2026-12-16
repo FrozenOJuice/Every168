@@ -1,17 +1,15 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Archive, ArchiveRestore, Pencil, Plus, Star, X } from "lucide-react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, X } from "lucide-react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { Food, FoodSelection } from "@168hours/contracts";
 import { SearchField } from "@/components/ui/search-field";
 import { TooltipButton } from "@/components/ui/tooltip-button";
 import { RetainedReadError } from "@/components/ui/retained-read-error";
 import { Empty, Loading, ErrorState } from "@/components/ui/feedback";
-import { useCommand, CommandError } from "@/lib/use-command";
 import { foodApi as api } from "./food-write-recovery";
 import { FoodCatalogue } from "./food-catalogue";
 import { useFoodWritePending } from "./food-write-provider";
-import { invalidateFood } from "./food-shared";
 import { number } from "@/lib/format";
 export function FoodPicker({
   onChoose,
@@ -19,7 +17,6 @@ export function FoodPicker({
   excludeId,
   onCreateFood,
   onQuickEntry,
-  onEditFood,
   ingredientPicker = false,
   onClose,
   replacingName,
@@ -40,39 +37,24 @@ export function FoodPicker({
   excludeId?: string;
   onCreateFood?: () => void;
   onQuickEntry?: () => void;
-  onEditFood?: (food: Food) => void;
 }) {
   const pending = useFoodWritePending();
-  const cache = useQueryClient();
   const [localSearch, setLocalSearch] = useState("");
   const search = searchValue ?? localSearch;
   const setSearch = onSearchChange ?? setLocalSearch;
-  const [archived, setArchived] = useState(false);
   const q = useInfiniteQuery({
-    queryKey: ["food", "picker", search, kind, excludeId, archived],
+    queryKey: ["food", "picker", search, kind, excludeId],
     queryFn: ({ pageParam }) =>
       api.getFoods({
         search,
-        kind: archived ? "food" : kind,
+        kind,
         excludeId,
-        archived: archived ? "true" : "false",
+        archived: "false",
         cursor: pageParam,
         limit: 20,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (p) => p.nextCursor ?? undefined,
-  });
-  const action = useCommand({
-    mutationFn: (
-      { food, operation }: { food: Food; operation: "archive" | "favourite" },
-      key: string,
-    ) =>
-      operation === "favourite"
-        ? api.favouriteFood(food.id, !food.favourite, food.version, key)
-        : food.archivedAt
-          ? api.restoreFood(food.id, food.version, key)
-          : api.archiveFood(food.id, food.version, key),
-    onSuccess: () => invalidateFood(cache),
   });
   const choices = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
@@ -114,7 +96,7 @@ export function FoodPicker({
           </TooltipButton>
         )}
       </div>
-      {!search.trim() && !archived && shortcuts}
+      {!search.trim() && shortcuts}
       {onCreateFood && (
         <div className="action-row">
           {onQuickEntry && (
@@ -135,19 +117,8 @@ export function FoodPicker({
           >
             <Plus size={16} aria-hidden="true" /> Create food
           </button>
-          {!ingredientPicker && (
-            <button
-              type="button"
-              className="button food-filter-button"
-              aria-pressed={archived}
-              onClick={() => setArchived(!archived)}
-            >
-              <Archive size={16} aria-hidden="true" /> Archived foods
-            </button>
-          )}
         </div>
       )}
-      <CommandError command={action} />
       {q.isPending ? (
         <Loading />
       ) : q.error && !q.data ? (
@@ -180,75 +151,23 @@ export function FoodPicker({
                   </small>
                   {ingredientPicker && <Plus size={18} aria-hidden="true" />}
                 </button>
-                {f.kind === "food" && onEditFood && (
-                  <div className="food-picker-actions">
-                    <TooltipButton
-                      type="button"
-                      className="icon-button"
-                      tooltip="Edit food"
-                      aria-label={`Edit food ${f.name}`}
-                      disabled={pending}
-                      onClick={() => onEditFood(f)}
-                    >
-                      <Pencil size={18} aria-hidden="true" />
-                    </TooltipButton>
-                    <TooltipButton
-                      type="button"
-                      className="icon-button food-favourite"
-                      tooltip={
-                        f.favourite
-                          ? "Remove from favourites"
-                          : "Add to favourites"
-                      }
-                      aria-label={`Favourite ${f.name}`}
-                      aria-pressed={f.favourite}
-                      disabled={pending || action.isPending}
-                      onClick={() =>
-                        action.mutate({ food: f, operation: "favourite" })
-                      }
-                    >
-                      <Star
-                        size={18}
-                        fill={f.favourite ? "currentColor" : "none"}
-                        aria-hidden="true"
-                      />
-                    </TooltipButton>
-                    <TooltipButton
-                      type="button"
-                      className="icon-button"
-                      tooltip={f.archivedAt ? "Restore food" : "Archive food"}
-                      aria-label={`${f.archivedAt ? "Restore" : "Archive"} food ${f.name}`}
-                      disabled={pending || action.isPending}
-                      onClick={() =>
-                        action.mutate({ food: f, operation: "archive" })
-                      }
-                    >
-                      {f.archivedAt ? (
-                        <ArchiveRestore size={18} aria-hidden="true" />
-                      ) : (
-                        <Archive size={18} aria-hidden="true" />
-                      )}
-                    </TooltipButton>
-                  </div>
-                )}
               </li>
             ))}
           </ul>
           {choices.length === 0 &&
             !q.error &&
-            (!ingredientPicker || archived) && (
+            !logging &&
+            !ingredientPicker && (
               <Empty>
                 {search.trim()
                   ? kind === "meal"
                     ? "No saved meals match your search."
                     : "No custom foods or meals match your search."
-                  : archived
-                    ? "No archived foods."
-                    : kind === "meal"
-                      ? "No saved meals yet."
-                      : kind === "food"
-                        ? "No custom foods yet."
-                        : "No custom foods or meals yet."}
+                  : kind === "meal"
+                    ? "No saved meals yet."
+                    : kind === "food"
+                      ? "No custom foods yet."
+                      : "No custom foods or meals yet."}
               </Empty>
             )}
         </>
@@ -264,8 +183,15 @@ export function FoodPicker({
           More foods
         </button>
       )}
-      {kind !== "meal" && !archived && (
+      {kind !== "meal" && (
         <FoodCatalogue
+          emptyMessage={
+            logging
+              ? !q.isPending && !q.error && choices.length === 0
+                ? "No foods or meals match your search."
+                : null
+              : undefined
+          }
           compact={ingredientPicker || logging}
           selectionLabel={logging ? "Choose" : "Add"}
           search={search}

@@ -68,7 +68,7 @@ export function FoodEntries({
                   </p>
                 )}
                 <p className="muted">
-                  {number(e.quantity)} × {e.servingAmountSnapshot}{" "}
+                  {number(e.quantity * e.servingAmountSnapshot)}{" "}
                   {e.servingUnitSnapshot} ·{" "}
                   {showDate
                     ? `${formatDate(localDate(e.consumedAt, timezone))} · `

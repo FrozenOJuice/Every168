@@ -20,6 +20,8 @@ export function restoreStartingWorkout(
       return {
         ...e,
         name: e.exerciseNameSnapshot,
+        liveNote: existing?.liveNote,
+        showNextTime: existing?.showNextTime,
         clientKey: existing?.clientKey ?? e.id,
         sets: e.sets.map((s) => {
           const result = existing?.sets.find((v) => identity(v) === s.id);

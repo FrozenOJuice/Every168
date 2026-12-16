@@ -77,26 +77,29 @@ export function WeightPanel({
               No measurement on the selected day.
             </p>
           )}
-          {query.data.trend.entries.length > 0 && (
-            <>
-              <p className="muted text-small">
-                {formatDate(query.data.trend.from)} –{" "}
-                {formatDate(query.data.trend.to)} · 30 days
-              </p>
-              <WeightChart entries={query.data.trend.entries} />
-              {query.data.trend.truncated && (
+          <details>
+            <summary className="text-button">Measurements and trend</summary>
+            {query.data.trend.entries.length > 0 && (
+              <>
                 <p className="muted text-small">
-                  Showing the latest 200 measurements in this period. All
-                  entries are available in history.
+                  {formatDate(query.data.trend.from)} –{" "}
+                  {formatDate(query.data.trend.to)} · 30 days
                 </p>
-              )}
-            </>
-          )}
-          <MeasurementList
-            kind="weight"
-            entries={query.data.entries}
-            onEdit={onEdit}
-          />
+                <WeightChart entries={query.data.trend.entries} />
+                {query.data.trend.truncated && (
+                  <p className="muted text-small">
+                    Showing the latest 200 measurements in this period. All
+                    entries are available in history.
+                  </p>
+                )}
+              </>
+            )}
+            <MeasurementList
+              kind="weight"
+              entries={query.data.entries}
+              onEdit={onEdit}
+            />
+          </details>
         </>
       )}
       <button className="button" disabled={writePending} onClick={onLog}>

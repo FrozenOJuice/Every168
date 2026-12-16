@@ -209,8 +209,28 @@ export type ExerciseCatalogDefinition = z.infer<
 export type ExerciseCatalogEntry = z.infer<
   typeof exerciseCatalogSchema
 >[number];
+const liveNoteFields = {
+  liveNote: z.string().max(4000).nullable().optional(),
+  showNextTime: z.boolean().optional(),
+};
+export const dismissExerciseCueInput = z
+  .object({
+    subjectId: idSchema,
+    kind: z.enum(["exercise", "set"]),
+  })
+  .strict();
+export type ExerciseCue = {
+  workoutId: string;
+  title: string;
+  version: number;
+  subjectId: string;
+  kind: "exercise" | "set";
+  setNumber: number | null;
+  note: string;
+};
 export const setInput = z
   .object({
+    ...liveNoteFields,
     resultsEdited: z.boolean().default(false),
     measurementOverride: exerciseLoggingTypeSchema.nullable().optional(),
     reps: z.number().int().positive().max(10000).nullable().default(null),
@@ -363,6 +383,27 @@ export const strengthPlanSchema = recordSchema.extend({
     }),
   ),
 });
+export const targetPeerRevision = z
+  .object({ id: idSchema, version: z.number().int().positive() })
+  .strict();
+export const programTargetSaveInput = z
+  .object({
+    workout: strengthPlanInput,
+    peers: z.array(targetPeerRevision).min(1),
+  })
+  .strict();
+export type TargetPeerRevision = z.infer<typeof targetPeerRevision>;
+export type ProgramTargetChange = {
+  name: string;
+  field: "targetWeightKg" | "targetReps" | "sets";
+  from: number | null;
+  to: number;
+};
+export type ProgramTargetPeer = TargetPeerRevision & {
+  title: string;
+  changes: ProgramTargetChange[];
+};
+
 export const strengthPlanForBlockSchema = z.object({
   plan: strengthPlanSchema.nullable(),
 });
@@ -410,6 +451,7 @@ export type StrengthScheduleInput = z.infer<typeof strengthScheduleInput>;
 
 export const workoutExerciseInput = z
   .object({
+    ...liveNoteFields,
     id: idSchema.optional(),
     exerciseId: idSchema,
     loggingType: exerciseLoggingTypeSchema.optional(),
@@ -426,6 +468,9 @@ export const workoutPauseSchema = z
   .strict();
 export const workoutPausesSchema = z.array(workoutPauseSchema).max(1000);
 export type WorkoutPause = z.infer<typeof workoutPauseSchema>;
+export const workoutResumeInput = z
+  .object({ resumedAt: instantSchema })
+  .strict();
 export const workoutStartInput = z
   .object({
     title: titleSchema.default("Workout"),
@@ -487,6 +532,7 @@ export const workoutSummarySchema = recordSchema.extend({
   endedAt: instantSchema.nullable(),
 });
 export const workoutHistoryItemSchema = workoutSummarySchema.extend({
+  program: z.object({ id: idSchema, title: titleSchema }).nullable().optional(),
   exerciseCount: z.number().int().nonnegative(),
   completedSetCount: z.number().int().nonnegative(),
 });
@@ -516,6 +562,7 @@ export const workoutSchema = workoutSummarySchema.extend({
   startingSetup: workoutStartingSetupSchema.nullable(),
   exercises: z.array(
     z.object({
+      ...liveNoteFields,
       id: idSchema,
       exerciseId: idSchema,
       exerciseNameSnapshot: z.string(),

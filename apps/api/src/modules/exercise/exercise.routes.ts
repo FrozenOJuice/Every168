@@ -11,6 +11,7 @@ import {
   strengthPlanInput,
   strengthPlanQuery,
   strengthPlanFavouriteInput,
+  programTargetSaveInput,
   strengthScheduleInput,
   strengthBeginInput,
 } from "@168hours/contracts";
@@ -20,6 +21,8 @@ import { Router } from "express";
 import {
   exerciseInput,
   workoutStartInput,
+  workoutResumeInput,
+  dismissExerciseCueInput,
   workoutUpdateInput,
   cardioInput,
   idSchema,
@@ -142,6 +145,32 @@ export function exerciseRoutes(
       strengthPlanInput,
       ({ userId, id, input, version, context }) =>
         plans.update(userId, id, input, version, context),
+      { versioned: true },
+    ),
+  );
+  r.post("/strength-plans/:id/program-targets/preview", async (req, res) =>
+    res.json(
+      await plans.previewProgramTargets(
+        currentUser(res).id,
+        idSchema.parse(req.params.id),
+        strengthPlanInput.parse(req.body),
+      ),
+    ),
+  );
+  r.put(
+    "/strength-plans/:id/program-targets",
+    mutation(
+      writes,
+      programTargetSaveInput,
+      ({ userId, id, input, version, context }) =>
+        plans.applyProgramTargets(
+          userId,
+          id,
+          input.workout,
+          version,
+          input.peers,
+          context,
+        ),
       { versioned: true },
     ),
   );
@@ -317,6 +346,16 @@ export function exerciseRoutes(
     ),
   );
   r.post(
+    "/strength-workouts/:id/resume",
+    mutation(
+      writes,
+      workoutResumeInput,
+      ({ userId, id, input, version, context }) =>
+        strength.resume(userId, id, input.resumedAt, version, context),
+      { versioned: true },
+    ),
+  );
+  r.post(
     "/strength-workouts/:id/repeat",
     mutation(
       writes,
@@ -324,6 +363,32 @@ export function exerciseRoutes(
       ({ userId, id, version, context }) =>
         strength.repeat(userId, id, version, context),
       { versioned: true, status: 201 },
+    ),
+  );
+  r.get("/strength-workouts/:id/cues", async (req, res) =>
+    res.json(
+      await strength.exerciseCues(
+        currentUser(res).id,
+        idSchema.parse(req.params.id),
+        idSchema.parse(req.query.exerciseId),
+      ),
+    ),
+  );
+  r.post(
+    "/strength-workouts/:id/cues/dismiss",
+    mutation(
+      writes,
+      dismissExerciseCueInput,
+      ({ userId, id, input, version, context }) =>
+        strength.dismissCue(
+          userId,
+          id,
+          input.subjectId,
+          input.kind,
+          version,
+          context,
+        ),
+      { versioned: true },
     ),
   );
   r.get("/strength-workouts/:id", async (req, res) =>

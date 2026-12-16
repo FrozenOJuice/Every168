@@ -192,6 +192,18 @@ export type WorkoutTiming = {
   endedAt: string | null;
   pauses?: { startsAt: string; endsAt: string | null }[];
 };
+/** Close the final open pause. A same-tick resume has no interval to record. */
+export function resumeWorkoutPauses(
+  pauses: NonNullable<WorkoutTiming["pauses"]>,
+  resumedAt: string,
+) {
+  const last = pauses.at(-1);
+  if (!last || last.endsAt !== null) return pauses;
+  const closed = pauses.slice(0, -1);
+  if (Date.parse(resumedAt) > Date.parse(last.startsAt))
+    closed.push({ ...last, endsAt: resumedAt });
+  return closed;
+}
 export function workoutSeconds(workout: WorkoutTiming, now = Date.now()) {
   const lastPause = workout.pauses?.at(-1);
   // A paused workout freezes at the recorded transition, not the last timer tick.

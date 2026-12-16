@@ -66,15 +66,15 @@ test("program creation, reorder, Calendar rescheduling, skipping, completion and
 }, info) => {
   await setup(page);
   await page.goto("/fitness");
+  await page
+    .getByRole("navigation", { name: "Fitness views" })
+    .getByRole("link", { name: "Programs", exact: true })
+    .click();
   await page.getByRole("link", { name: "Create program", exact: true }).click();
   await page
     .getByLabel("Program name", { exact: true })
     .fill("Two-day strength");
-  await page.getByRole("button", { name: "Start date", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Choose day", exact: true })
-    .getByRole("button", { name: /October 26, 2026/ })
-    .click();
+  await fillCalendarField(page, "Start date", "2026-10-26");
   await page.getByLabel("Monday", { exact: true }).check();
   await page.getByLabel("Wednesday", { exact: true }).check();
   await add(page, "Workout A");
@@ -96,10 +96,10 @@ test("program creation, reorder, Calendar rescheduling, skipping, completion and
   const programPath = new URL(page.url()).pathname;
   await page
     .getByRole("navigation", { name: "Fitness views" })
-    .getByRole("link", { name: "Training", exact: true })
+    .getByRole("link", { name: "Programs", exact: true })
     .click();
   const programCard = page
-    .locator(".fitness-program-overview .fitness-program-card")
+    .locator(".fitness-program-card")
     .filter({ hasText: "Two-day strength" });
   await expect(programCard).toBeVisible();
   await expect(
@@ -340,4 +340,120 @@ test("program forms retain edits, surface read failures, recover a lost response
   await expect(
     page.getByRole("heading", { name: "Next: Workout B", exact: true }),
   ).toBeVisible();
+});
+
+test("Workouts opens the next program session and all Fitness tabs fit beside Day", async ({
+  page,
+}, info) => {
+  const { write, plans } = await setup(page);
+  await write("post", "/api/v1/training-programs", {
+    title: "Upper rotation",
+    startDate: "2026-12-01",
+    steps: [{ workoutId: plans[0].id }],
+  });
+  if (info.project.name === "phone")
+    await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/fitness");
+  const nav = page.getByRole("navigation", { name: "Fitness views" });
+  await expect(nav.getByRole("link")).toHaveText([
+    "Workouts",
+    "Programs",
+    "Exercises",
+    "History",
+  ]);
+  if (info.project.name === "phone") {
+    const day = page.locator(".domain-mobile-day:visible");
+    await expect(day).toBeVisible();
+    const rect = await day.boundingBox();
+    const last = await nav.getByRole("link", { name: "History" }).boundingBox();
+    expect(last!.x + last!.width).toBeLessThanOrEqual(rect!.x);
+    expect(rect!.x + rect!.width).toBeLessThanOrEqual(320);
+    expect(
+      await nav.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  const shortcut = page.getByRole("region", { name: "Next program workout" });
+  await expect(shortcut).toContainText("Workout A");
+  await shortcut.getByRole("button", { name: "Start workout" }).click();
+  await expect(page).toHaveURL(/\/fitness\/session\//);
+  const session = page.url();
+  await nav.getByRole("link", { name: "Workouts" }).click();
+  await expect(shortcut).toHaveCount(0);
+  const active = page.getByRole("region", {
+    name: "In progress: Workout A",
+    exact: true,
+  });
+  await expect(
+    active.getByRole("link", { name: "Upper rotation" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Continue workout", exact: true }),
+  ).toHaveCount(1);
+  await active.getByRole("link", { name: "Continue workout" }).click();
+  await page
+    .getByRole("button", { name: "Pause workout", exact: true })
+    .click();
+  await expect(page.locator(".fitness-save-state").first()).toHaveText("Saved");
+  await nav.getByRole("link", { name: "Workouts" }).click();
+  const paused = page.getByRole("region", { name: "Paused: Workout A" });
+  await expect(
+    paused.getByRole("link", { name: "Upper rotation" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Continue workout", exact: true }),
+  ).toHaveCount(0);
+  await paused
+    .getByRole("button", { name: "Resume workout", exact: true })
+    .click();
+  await expect(page).toHaveURL(session);
+  await nav.getByRole("link", { name: "Programs" }).click();
+  await expect(nav.getByRole("link", { name: "Programs" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    page.getByRole("link", { name: "Create program", exact: true }),
+  ).toBeVisible();
+});
+
+test("program pagination keeps the loaded card and retries the failed page", async ({
+  page,
+}) => {
+  const { write, plans } = await setup(page);
+  const first = await write("post", "/api/v1/training-programs", {
+    title: "Rotation 1",
+    startDate: "2026-12-01",
+    steps: [{ workoutId: plans[0].id }],
+  });
+  let fail = true;
+  await page.route("**/api/v1/training-programs?**", async (route) => {
+    if (new URL(route.request().url()).searchParams.has("cursor")) {
+      if (fail)
+        return route.fulfill({
+          status: 503,
+          json: { error: { code: "UNAVAILABLE", message: "Unavailable" } },
+        });
+      return route.fulfill({
+        json: {
+          items: [
+            { ...first, id: randomUUID(), title: "Rotation 2", paused: true },
+          ],
+          nextCursor: null,
+        },
+      });
+    }
+    return route.fulfill({ json: { items: [first], nextCursor: "second" } });
+  });
+  await page.goto("/fitness/programs");
+  await page.getByRole("button", { name: "Load more programs" }).click();
+  const retry = page.getByRole("button", { name: "Retry loading programs" });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("link", { name: /Rotation 1/ })).toBeVisible();
+  fail = false;
+  await retry.click();
+  await expect(page.getByRole("link", { name: /Rotation 2/ })).toContainText(
+    "Paused",
+  );
+  await expect(page.locator(".fitness-program-card")).toHaveCount(2);
+  await expect(retry).toHaveCount(0);
 });

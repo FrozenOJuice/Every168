@@ -123,7 +123,7 @@ Coverage includes two-account isolation, real PostgreSQL transactions, DST bound
 
 ## Status and limits
 
-Current development includes Calendar, Fitness, Food, Tasks, authentication and settings. Goals, Routines, Templates, Training Programs and Assistant remain behind explicit `preview` scope. The original Calendar/Fitness showcase is preserved on `main` and `portfolio-v1`; the existing screenshots document that baseline.
+Current development includes Calendar, Fitness with training programs, Food, Tasks, Goals, Routines, authentication and settings. Templates and Assistant remain behind explicit `preview` scope. The original Calendar/Fitness showcase is preserved on `main` and `portfolio-v1`; the existing screenshots document that baseline.
 
 Exercise illustrations and a larger catalogue are deferred; the current interface uses visible placeholders. Recovery is scoped to the browser tab, not offline or cross-device synchronization. Physical-device Safari and screen-reader acceptance are not established by Chromium automation. Public hosting, real delivery acceptance and operational backup/restore verification are deferred.
 

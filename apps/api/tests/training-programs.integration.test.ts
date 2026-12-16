@@ -603,3 +603,48 @@ it("reconnects Calendar undo to the same occurrence and prevents stale restorati
     .expect(409);
   expect(await get()).toMatchObject({ skippedCount: 1, next: { sequence: 1 } });
 });
+
+it("chooses the closest suggested date, then gives booked times priority, scoped to the owner", async () => {
+  const { a, p, input, action } = await fixture();
+  const future = (days: number) => new Date(Date.now() + days * 86400000);
+  const add = async (title: string, days: number) =>
+    trainingProgramSchema.parse(
+      (
+        await a
+          .write("post", "training-programs", {
+            ...input,
+            title,
+            trainingDays: [],
+            startDate: future(days).toISOString().slice(0, 10),
+          })
+          .expect(201)
+      ).body,
+    );
+  const close = await add("This week", 2);
+  await add("Next month", 30);
+  const next = async () =>
+    (await a.get("training-programs/next").expect(200)).body.program;
+  // A flexible start today is closer than any fixed future start.
+  const today = await add("Start today", 0);
+  expect((await next()).id).toBe(today.id);
+  const times = (days: number) => ({
+    sequence: 0,
+    startsAt: future(days).toISOString(),
+    endsAt: new Date(future(days).getTime() + 3600000).toISOString(),
+  });
+  await a
+    .write(
+      "post",
+      `training-programs/${close.id}/schedule`,
+      times(3),
+      close.version,
+    )
+    .expect(200);
+  expect((await next()).id).toBe(close.id);
+  await action("schedule", times(1), p).expect(200);
+  expect((await next()).id).toBe(p.id);
+  const foreign = client((await signUp()).cookie);
+  expect(
+    (await foreign.get("training-programs/next").expect(200)).body.program,
+  ).toBeNull();
+});

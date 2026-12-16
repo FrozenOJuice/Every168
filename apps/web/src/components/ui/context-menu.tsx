@@ -25,6 +25,7 @@ export function ContextMenu({
   portalContainer,
   className,
   anchorToggles = false,
+  inline = false,
 }: {
   x: number;
   y: number;
@@ -35,6 +36,7 @@ export function ContextMenu({
   portalContainer?: Element;
   className?: string;
   anchorToggles?: boolean;
+  inline?: boolean;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const dialog = anchor.closest("dialog[open]");
@@ -46,9 +48,11 @@ export function ContextMenu({
       : (dialog ?? document.body);
   useLayoutEffect(() => {
     const element = menu.current!;
-    const bounds = element.getBoundingClientRect();
-    element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`;
-    element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
+    if (!inline) {
+      const bounds = element.getBoundingClientRect();
+      element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`;
+      element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
+    }
     (
       element.querySelector<HTMLButtonElement>('button[aria-checked="true"]') ??
       element.querySelector<HTMLButtonElement>("button:not(:disabled)")
@@ -68,18 +72,18 @@ export function ContextMenu({
       window.removeEventListener("resize", dismiss);
       window.removeEventListener("blur", dismiss);
     };
-  }, [x, y, anchor, onClose, anchorToggles]);
+  }, [x, y, anchor, onClose, anchorToggles, inline]);
   function closeAndFocus() {
     onClose();
     if (anchor.isConnected) anchor.focus({ preventScroll: true });
   }
-  return createPortal(
+  const content = (
     <div
       ref={menu}
       role="menu"
       aria-label={label}
       className={`context-menu${className ? ` ${className}` : ""}`}
-      style={{ left: x, top: y }}
+      style={inline ? { position: "static" } : { left: x, top: y }}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         // Keep Calendar shortcuts from acting on a selection behind the menu.
@@ -186,7 +190,7 @@ export function ContextMenu({
           </button>
         ),
       )}
-    </div>,
-    target,
+    </div>
   );
+  return inline ? content : createPortal(content, target);
 }

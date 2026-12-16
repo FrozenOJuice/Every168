@@ -26,6 +26,7 @@ body:has(.app-toast) {
 .assistant-launcher:hover {
   background: var(--focus-ring);
 }
+body:has(.calendar-event-editor) .assistant-launcher,
 .assistant-launcher[hidden] {
   display: none;
 }

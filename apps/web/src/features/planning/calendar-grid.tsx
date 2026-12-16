@@ -85,6 +85,7 @@ export function CalendarGrid({
   const interaction = useCalendarInteractions();
   const router = useRouter();
   const scroll = useRef<HTMLDivElement>(null);
+  const lastWeekWidth = useRef(0);
   const scaleAnchor = useRef<TimeScaleAnchor | null>(null);
   const { consumeHeaderClick, isHeaderClickSuppressed, startHeaderRange } =
     useCalendarHeaderSelection(scroll, onSelectDay, onSelectRange);
@@ -187,6 +188,28 @@ export function CalendarGrid({
     saveScrollPosition,
     scrollReset,
   ]);
+  useLayoutEffect(() => {
+    const element = scroll.current;
+    if (!element || single) return;
+    lastWeekWidth.current = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      const width = element.clientWidth;
+      if (width === lastWeekWidth.current) return;
+      lastWeekWidth.current = width;
+      const heading = element.querySelector<HTMLElement>(
+        '.grid-day-heading[data-date="' + date + '"]',
+      );
+      if (!heading || element.scrollWidth <= width) return;
+      const column = heading.getBoundingClientRect();
+      const viewport = element.getBoundingClientRect();
+      const gutter =
+        element.querySelector(".grid-zone")?.getBoundingClientRect().width ?? 0;
+      if (column.left < viewport.left + gutter || column.right > viewport.right)
+        element.scrollLeft += column.left - viewport.left - gutter;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [date, single]);
   useLayoutEffect(() => {
     const anchor = scaleAnchor.current;
     const element = scroll.current;
@@ -325,8 +348,17 @@ export function CalendarGrid({
                         startHeaderRange(event, day.date)
                       }
                       onClick={(event) => {
-                        if (consumeHeaderClick()) return;
-
+                        if (consumeHeaderClick() || interaction?.busy) return;
+                        if (
+                          "pointerType" in event.nativeEvent &&
+                          event.nativeEvent.pointerType === "touch" &&
+                          !interaction?.multiSelect
+                        ) {
+                          router.push(calendarHref(day.date, "day"), {
+                            scroll: false,
+                          });
+                          return;
+                        }
                         onSelectDay(
                           day.date,
                           interaction?.daySelectionMode(event) ?? "replace",
@@ -525,8 +557,7 @@ export function CalendarGrid({
       </div>
       {!single && (
         <p className="calendar-scroll-hint">
-          Scroll for more hours and days. Double-click a day heading to open
-          Day.
+          Scroll for more hours and days. Tap a day heading to open Day.
         </p>
       )}
     </section>

@@ -118,3 +118,8 @@ export const programSessionLinkSchema = z.object({
   program: z.object({ programId: idSchema, title: z.string() }).nullable(),
 });
 export type ProgramSessionLink = z.infer<typeof programSessionLinkSchema>;
+
+export type ProgramWorkoutShortcut = Pick<
+  TrainingProgram,
+  "id" | "version" | "title"
+> & { next: Pick<TrainingProgram["next"], "title" | "sequence"> };

@@ -17,7 +17,9 @@ export function groceriesClient(http: Http) {
     getGroceryListTrips: (id: string) =>
       http<GroceryTrip[]>(`/api/v1/grocery-lists/${id}/trips`),
     getGroceryTripForBlock: (id: string) =>
-      http<GroceryTrip | null>(`/api/v1/grocery-trips/for-block/${id}`),
+      http<GroceryTrip | null>(`/api/v1/grocery-trips/for-block/${id}`, {
+        allowNull: true,
+      }),
     scheduleGroceryTrip: (
       id: string,
       v: GroceryTripInput,

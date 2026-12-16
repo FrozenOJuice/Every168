@@ -31,15 +31,16 @@ export function workoutExerciseSummary(
   units: Units,
   compact = false,
   setUnits?: Units[],
+  visibleFields?: readonly ExerciseMeasurement[],
 ): string {
   const count = exercise.sets.length;
   const countLabel = `${count} ${count === 1 ? "set" : "sets"}`;
   if (!count) return countLabel;
-  const selections = exercise.sets.map((set) =>
+  const selectedFields = (set: ExerciseDraft["sets"][number]) =>
     measurementsFor(
       set.measurementOverride ?? exercise.loggingType ?? "reps_load",
-    ),
-  );
+    ).filter((field) => !visibleFields || visibleFields.includes(field));
+  const selections = exercise.sets.map(selectedFields);
   if (compact) {
     const signatures = exercise.sets.map((set, index) =>
       JSON.stringify(
@@ -80,7 +81,13 @@ export function workoutExerciseSummary(
       });
       const visible = groups.slice(0, 3);
       const parts = visible.map((group) =>
-        workoutExerciseSummary({ ...exercise, sets: group.sets }, group.units),
+        workoutExerciseSummary(
+          { ...exercise, sets: group.sets },
+          group.units,
+          false,
+          undefined,
+          visibleFields,
+        ),
       );
       const remaining =
         count - visible.reduce((sum, group) => sum + group.sets.length, 0);
@@ -105,11 +112,16 @@ export function workoutExerciseSummary(
     });
     const visible = groups.slice(0, 3);
     const parts = visible.map(({ sets }) => {
-      const summary = workoutExerciseSummary({ ...exercise, sets }, units);
-      const fields = measurementsFor(
-        sets[0]!.measurementOverride ?? exercise.loggingType ?? "reps_load",
+      const summary = workoutExerciseSummary(
+        { ...exercise, sets },
+        units,
+        false,
+        undefined,
+        visibleFields,
       );
-      return fields.every((field) => sets[0]![targetKeys[field]] === null)
+      const fields = selectedFields(sets[0]!);
+      return fields.length > 0 &&
+        fields.every((field) => sets[0]![targetKeys[field]] === null)
         ? `${summary} | ${fields.map((field) => (field === "load" ? "weight" : field)).join(" + ")}`
         : summary;
     });

@@ -7,6 +7,7 @@ if (releaseScope !== "core" && releaseScope !== "preview")
   throw new Error("RELEASE_SCOPE must be core or preview");
 const config: NextConfig = {
   env: { NEXT_PUBLIC_RELEASE_SCOPE: releaseScope },
+  experimental: { agentUpgrade: "security" },
   poweredByHeader: false,
   devIndicators: false,
   async headers() {

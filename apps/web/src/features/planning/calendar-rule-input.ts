@@ -52,7 +52,7 @@ export function calendarRuleInput(
     scope === "all" ? series.startDate : source.occurrenceDate!,
     delta,
   );
-  if (rule.untilDate === series.untilDate)
+  if (series.untilDate && rule.untilDate === series.untilDate)
     details.untilDate = addDays(series.untilDate, delta);
   if ([...rule.weekdays].sort().join() === [...series.weekdays].sort().join())
     details.weekdays = rule.weekdays.map((d) => (((d + delta) % 7) + 7) % 7);

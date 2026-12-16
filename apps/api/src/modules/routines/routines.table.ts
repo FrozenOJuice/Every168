@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  unique,
   pgTable,
   text,
   jsonb,
@@ -27,6 +28,7 @@ export const routines = pgTable(
     }),
   },
   (t) => [
+    unique("routines_owner_id").on(t.userId, t.id),
     index("routines_owner_created_idx").on(t.userId, t.createdAt, t.id),
     check(
       "routines_fields",

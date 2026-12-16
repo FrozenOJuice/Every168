@@ -41,6 +41,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   instantToLocalInput,
   clipWorkoutPauses,
+  resumeWorkoutPauses,
   clippedSeconds,
   localInputToInstant,
 } from "@168hours/domain-utils";
@@ -62,7 +63,7 @@ import { ContextMenu } from "@/components/ui/context-menu";
 import { Dialog } from "@/components/ui/dialog";
 import { useSessionSave } from "./use-session-save";
 import {
-  removedResults,
+  removalSummary,
   applyRemoval,
   restoreRemoval,
 } from "./session-removals";
@@ -348,7 +349,7 @@ function SessionEditor({
   );
   function changeExercises(exercises: SessionDraft["exercises"]) {
     const before = currentDraft.current.input.exercises;
-    if (removedResults(before, exercises)) {
+    if (removalSummary(before, exercises)) {
       setRemoval({ before, after: exercises });
       return;
     }
@@ -489,19 +490,18 @@ function SessionEditor({
     : 0;
   function togglePause() {
     const now = new Date().toISOString();
-    const pauses = [...(draft.input.pauses ?? [])];
-    if (paused) {
-      const last = pauses.pop()!;
-      // A same-tick resume need not create an empty pause interval.
-      if (Date.parse(now) > Date.parse(last.startsAt))
-        pauses.push({ ...last, endsAt: now });
-    } else
-      pauses.push({
-        startsAt: new Date(
-          Math.max(Date.now(), Date.parse(draft.input.startedAt)),
-        ).toISOString(),
-        endsAt: null,
-      });
+    const existing = draft.input.pauses ?? [];
+    const pauses = paused
+      ? resumeWorkoutPauses(existing, now)
+      : [
+          ...existing,
+          {
+            startsAt: new Date(
+              Math.max(Date.now(), Date.parse(draft.input.startedAt)),
+            ).toISOString(),
+            endsAt: null,
+          },
+        ];
     saveNow({ ...draft.input, pauses });
   }
   const fields = sessionErrors(draft.input);
@@ -596,11 +596,12 @@ function SessionEditor({
   const canRestore =
     !finished && starting && startingSetupChanged(draft.input, starting);
   const restoreRemoves = starting
-    ? removedResults(
+    ? removalSummary(
         draft.input.exercises,
         restoreStartingWorkout(draft.input, starting).exercises,
+        "logged",
       )
-    : 0;
+    : "";
   function restoreSetup() {
     if (!starting) return;
     const before = currentDraft.current.input;
@@ -822,7 +823,7 @@ function SessionEditor({
       {restoreConfirm && (
         <FitnessConfirm
           title="Restore starting workout?"
-          description={`This removes ${restoreRemoves} logged ${restoreRemoves === 1 ? "set" : "sets"} added since this workout started.`}
+          description={`This removes ${restoreRemoves} added since this workout started.`}
           action="Restore workout"
           danger
           busy={busy || blocked}
@@ -836,12 +837,8 @@ function SessionEditor({
           onClose={() => setRemoval(null)}
         >
           <p>
-            This removes {removedResults(removal.before, removal.after)}{" "}
-            recorded{" "}
-            {removedResults(removal.before, removal.after) === 1
-              ? "set"
-              : "sets"}{" "}
-            from this session.
+            This removes {removalSummary(removal.before, removal.after)} from
+            this session.
           </p>
           <div className="row">
             <button className="button" onClick={() => setRemoval(null)}>
@@ -1174,45 +1171,10 @@ function SessionEditor({
           )
         : !editing && (
             <header className="fitness-session-header">
-              <div>
-                <h1>{draft.input.title}</h1>
-              </div>
-              <div className="fitness-session-tools">
-                {saveStatus}
-                <button
-                  type="button"
-                  className="button danger"
-                  aria-label="Discard workout"
-                  disabled={busy || blocked || returning}
-                  onClick={() => setConfirmation("delete")}
-                >
-                  Discard
-                </button>
-                <TooltipButton
-                  type="button"
-                  className="button fitness-session-edit"
-                  tooltip={editing ? "Back to workout" : "Edit workout"}
-                  aria-label={editing ? "Back to workout" : "Edit workout"}
-                  disabled={blocked}
-                  onClick={() => {
-                    setEditing(!editing);
-                    setEditorOpened(true);
-                  }}
-                >
-                  {editing ? (
-                    <ArrowLeft size={16} aria-hidden="true" />
-                  ) : (
-                    <SlidersHorizontal size={16} aria-hidden="true" />
-                  )}
-                  <span>
-                    Edit
-                    <span className="fitness-session-edit-suffix">
-                      {" "}
-                      workout
-                    </span>
-                  </span>
-                </TooltipButton>
-              </div>
+              <Link href="/fitness" className="fitness-back">
+                <ArrowLeft size={16} aria-hidden="true" /> Back to Workouts
+              </Link>
+              {saveStatus}
             </header>
           )}
       {finished && !reviewEditing && (
@@ -1221,15 +1183,6 @@ function SessionEditor({
           id={session.id}
           version={draft.version}
         />
-      )}
-      {!finished && !editing && draft.input.notes && (
-        <section
-          className="fitness-live-workout-notes"
-          aria-label="Workout notes"
-        >
-          <h2>Workout notes</h2>
-          <p>{draft.input.notes}</p>
-        </section>
       )}
       {storageError && (
         <p className="error" role="alert">
@@ -1240,6 +1193,7 @@ function SessionEditor({
       <div className="form-stack" hidden={editing || reviewEditing}>
         {!finished && (
           <LiveWorkoutStatus
+            title={draft.input.title}
             timing={draft.input}
             onTogglePause={togglePause}
             pauseDisabled={busy || blocked || returning || !!removal}
@@ -1273,6 +1227,15 @@ function SessionEditor({
             )}
           </LiveWorkoutStatus>
         )}
+        {!finished && !editing && draft.input.notes && (
+          <section
+            className="fitness-live-workout-notes"
+            aria-label="Workout notes"
+          >
+            <h2>Workout notes</h2>
+            <p>{draft.input.notes}</p>
+          </section>
+        )}
         <fieldset
           hidden={finished && !reviewEditing}
           className="form-stack"
@@ -1294,6 +1257,29 @@ function SessionEditor({
             </>
           ) : null}
         </fieldset>
+        {!finished && !editing && (
+          <footer className="fitness-live-footer" aria-label="Workout actions">
+            <button
+              type="button"
+              className="button"
+              disabled={blocked || returning}
+              onClick={() => {
+                setEditing(true);
+                setEditorOpened(true);
+              }}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" /> Edit workout
+            </button>
+            <button
+              type="button"
+              className="button danger"
+              disabled={busy || blocked || returning}
+              onClick={() => setConfirmation("delete")}
+            >
+              Discard workout
+            </button>
+          </footer>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

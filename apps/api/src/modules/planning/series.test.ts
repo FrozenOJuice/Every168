@@ -1,3 +1,4 @@
+import { expandPlannedSeries } from "@168hours/domain-utils";
 import { expect, it } from "vitest";
 import { seriesInput } from "@168hours/contracts";
 import { expandSeries } from "./series.service.js";
@@ -52,7 +53,7 @@ it("anchors alternate weeks consistently, honors weekdays, and retains exclusion
 });
 it("bounds recurrence and rejects duplicate weekdays", () => {
   expect(
-    seriesInput.safeParse({ ...rule, untilDate: "2028-01-01" }).success,
+    seriesInput.safeParse({ ...rule, untilDate: "2020-01-01" }).success,
   ).toBe(false);
   expect(seriesInput.safeParse({ ...rule, weekdays: [1, 1] }).success).toBe(
     false,
@@ -74,4 +75,27 @@ it("all-day recurrence follows local dates through missing/repeated clock times"
       result.occurrences.map((o) => o.startsAt.slice(0, 10)),
     );
   }
+});
+
+it("keeps month-end and leap-day anchors in distant windows", () => {
+  const monthly = {
+    ...rule,
+    kind: "all_day" as const,
+    frequency: "monthly" as const,
+    startDate: "2026-01-31",
+    untilDate: null,
+  };
+  expect(
+    expandPlannedSeries(monthly, [], {
+      from: "2035-02-01",
+      to: "2035-04-30",
+    }).occurrences.map((o) => o.date),
+  ).toEqual(["2035-03-31"]);
+  expect(
+    expandPlannedSeries(
+      { ...monthly, frequency: "yearly", startDate: "2024-02-29" },
+      [],
+      { from: "2031-01-01", to: "2032-12-31" },
+    ).occurrences.map((o) => o.date),
+  ).toEqual(["2032-02-29"]);
 });

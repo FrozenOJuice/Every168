@@ -12,11 +12,6 @@
   display: flex;
 }
 .domain-day-date {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center;
-  width: min(calc(100% - 24px), 296px);
-  margin-inline: auto;
   padding: var(--space-4) 0 var(--space-2);
 }
 .domain-date-title {
@@ -751,6 +746,12 @@ body:has(.assistant-launcher) .domain-day-selection {
   color: var(--muted-foreground);
   line-height: 1.5;
 }
+.fitness-creation-experiment .fitness-builder-title {
+  flex: none;
+  padding: var(--space-2) var(--page-gutter);
+  margin: 0;
+  background: var(--background);
+}
 .fitness-builder-scroll {
   display: contents;
 }
@@ -1153,11 +1154,8 @@ body:has(.assistant-launcher) .domain-day-selection {
   display: grid;
 }
 .fitness-set-measurements {
-  grid-template-columns: var(
-    --fitness-measurement-grid,
-    repeat(2, minmax(0, 1fr))
-  );
-  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+  align-items: start;
   gap: var(--space-2);
   display: grid;
 }
@@ -1167,7 +1165,7 @@ body:has(.assistant-launcher) .domain-day-selection {
 .fitness-set-number-cell > .fitness-set-number {
   width: 36px;
   height: 36px;
-  margin-top: var(--space-6);
+  margin-top: calc(1.4 * var(--text-caption) + var(--space-1));
 }
 .fitness-set-editor-row .field > label {
   margin: 0;
@@ -1196,31 +1194,10 @@ body:has(.assistant-launcher) .domain-day-selection {
   gap: 0;
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
   container-type: inline-size;
-  scroll-padding-inline: 44px 78px;
 }
 .fitness-workout-set {
-  min-width: calc(118px + var(--fitness-measurement-min-columns, 2) * 176px);
-}
-.fitness-set-number-cell {
-  position: sticky;
-  left: 5px;
-  z-index: 1;
-  align-self: stretch;
-  background: var(--background);
-  box-shadow:
-    -4px 0 0 var(--background),
-    6px 0 0 var(--background);
-}
-.fitness-set-editor-row > .fitness-set-actions {
-  position: sticky;
-  right: 5px;
-  z-index: 1;
-  background: var(--background);
-  box-shadow:
-    4px 0 0 var(--background),
-    -6px 0 0 var(--background);
+  min-width: 0;
 }
 .fitness-workout-set .fitness-rest-between-sets {
   gap: var(--space-2);
@@ -1251,7 +1228,7 @@ body:has(.assistant-launcher) .domain-day-selection {
   align-self: stretch;
   align-items: flex-start;
   margin-top: 0;
-  padding-top: var(--space-6);
+  padding-top: calc(1.4 * var(--text-caption) + var(--space-1));
 }
 .fitness-set-actions > .fitness-set-add-measurements {
   padding: var(--space-1);
@@ -2028,6 +2005,7 @@ body:has(dialog[open] > .fitness-reset-confirmation) .assistant-launcher {
 
 /* Workspace navigation stays available as the domain content scrolls. */
 .domain-workspace {
+  --workspace-nav-height: 54px;
   --workspace-nav-inset: var(--page-gutter);
 }
 .domain-workspace .domain-workspace-tools {
@@ -2049,7 +2027,7 @@ body:has(dialog[open] > .fitness-reset-confirmation) .assistant-launcher {
 .domain-workspace-tools
   > :is(.domain-nav, .fitness-domain-nav, .food-nav, .tasks-nav)
   a {
-  min-height: 54px;
+  min-height: var(--workspace-nav-height);
   font-size: var(--text-nav);
   font-weight: 500;
 }
@@ -2297,4 +2275,21 @@ body:has(.domain-workspace) {
 
 .domain-day-panel > :not(.domain-day-feed-wrap) {
   flex-shrink: 0;
+}
+
+@media (max-width: 380px) {
+  .fitness-domain-main .domain-workspace-tools {
+    --workspace-nav-inset: var(--space-2);
+    gap: var(--space-1);
+  }
+  .fitness-domain-main .domain-workspace-tools > .fitness-domain-nav {
+    gap: var(--space-1);
+    padding-inline: var(--space-1) 0;
+  }
+  .fitness-domain-main .domain-workspace-tools > .fitness-domain-nav a {
+    font-size: var(--text-label);
+  }
+  .fitness-domain-main .domain-mobile-day svg {
+    display: none;
+  }
 }

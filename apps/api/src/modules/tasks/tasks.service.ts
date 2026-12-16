@@ -91,6 +91,7 @@ export function tasksService(
     });
   }
   const service = {
+    goalWork: repo.goalWork,
     async list(u: string, q: TaskQuery) {
       let ids: string[] = [];
       if (q.view === "today") {

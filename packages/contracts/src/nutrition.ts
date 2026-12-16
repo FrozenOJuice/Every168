@@ -355,7 +355,7 @@ export const mealRepeatRule = z
     startDate: dateSchema,
     untilDate: dateSchema,
     startMinute: seriesInput.shape.startMinute,
-    frequency: seriesInput.shape.frequency,
+    frequency: z.enum(["daily", "weekly"]),
     interval: seriesInput.shape.interval,
     weekdays: seriesInput.shape.weekdays,
   })

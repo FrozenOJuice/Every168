@@ -1,5 +1,7 @@
 import type {
   FitnessDayLinks,
+  TargetPeerRevision,
+  ProgramTargetPeer,
   WeightRecordsQuery,
   WeightRecords,
   WorkoutRecords,
@@ -21,6 +23,7 @@ import type {
   ExerciseLibraryQuery,
   Workout,
   WorkoutHistoryItem,
+  ExerciseCue,
   WorkoutStartInput,
   WorkoutUpdateInput,
   Cardio,
@@ -102,6 +105,26 @@ export function exerciseClient(http: Http) {
         method: "PUT",
         headers: writeHeaders(key, version),
         body: body(v),
+      }),
+    previewProgramTargets: (id: string, v: StrengthPlanInput) =>
+      http<ProgramTargetPeer[]>(
+        "/api/v1/strength-plans/" + id + "/program-targets/preview",
+        {
+          method: "POST",
+          body: body(v),
+        },
+      ),
+    applyProgramTargets: (
+      id: string,
+      workout: StrengthPlanInput,
+      version: number,
+      peers: TargetPeerRevision[],
+      key?: string,
+    ) =>
+      http<StrengthPlan>("/api/v1/strength-plans/" + id + "/program-targets", {
+        method: "PUT",
+        headers: writeHeaders(key, version),
+        body: body({ workout, peers }),
       }),
     favouriteStrengthPlan: (
       id: string,
@@ -223,12 +246,39 @@ export function exerciseClient(http: Http) {
         headers: writeHeaders(key),
         body: body(v),
       }),
+    resumeWorkout: (
+      id: string,
+      resumedAt: string,
+      version: number,
+      key?: string,
+    ) =>
+      http<{ id: string }>(`/api/v1/strength-workouts/${id}/resume`, {
+        method: "POST",
+        headers: writeHeaders(key, version),
+        body: body({ resumedAt }),
+      }),
     repeatWorkout: (id: string, version: number, key?: string) =>
       http<Workout>("/api/v1/strength-workouts/" + id + "/repeat", {
         method: "POST",
         headers: writeHeaders(key, version),
         body: "{}",
       }),
+    getExerciseCues: (workoutId: string, exerciseId: string) =>
+      http<ExerciseCue[]>(
+        "/api/v1/strength-workouts/" +
+          workoutId +
+          "/cues" +
+          query({ exerciseId }),
+      ),
+    dismissExerciseCue: (cue: ExerciseCue, key?: string) =>
+      http<{ ok: boolean }>(
+        "/api/v1/strength-workouts/" + cue.workoutId + "/cues/dismiss",
+        {
+          method: "POST",
+          headers: writeHeaders(key, cue.version),
+          body: body({ subjectId: cue.subjectId, kind: cue.kind }),
+        },
+      ),
     getWorkout: (id: string) =>
       http<Workout>("/api/v1/strength-workouts/" + id),
     saveWorkout: (

@@ -134,11 +134,13 @@ export function WorkoutEditor({
   return (
     <>
       {navigationTarget && createPortal(navigation, navigationTarget)}
+      {!navigationTarget && (
+        <div className="fitness-builder-title">
+          <div className="editor-column">{navigation}</div>
+        </div>
+      )}
       <div ref={scrollRef} className="fitness-builder-scroll">
         <div className="editor-column">
-          {!navigationTarget && (
-            <div className="fitness-builder-title">{navigation}</div>
-          )}
           {notices}
           <WorkoutEditorSetup {...setup} />
           {context}

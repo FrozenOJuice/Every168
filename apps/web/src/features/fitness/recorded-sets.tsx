@@ -1,4 +1,5 @@
 "use client";
+import { Fragment } from "react";
 import { formatFitnessDuration } from "./rest-duration";
 import type {
   ExerciseLoggingType,
@@ -49,39 +50,54 @@ export function RecordedSets({
         </thead>
         <tbody>
           {sets.map((set, index) => (
-            <tr key={set.id}>
-              <th scope="row">{(set.position ?? index) + 1}</th>
-              {set.skipped || set.completed === false ? (
-                <td colSpan={fields.length}>
-                  {set.skipped ? "Skipped" : "Unfinished"}
-                </td>
-              ) : (
-                fields.map((field) => (
-                  <td key={field}>
-                    {!exerciseTrackingFields[
-                      set.loggingType ?? mode ?? "reps_load"
-                    ].includes(field)
-                      ? visibleMeasurements
-                        ? "Not recorded"
-                        : "—"
-                      : field === "load"
-                        ? load(set.weightKg, weightUnit)
-                        : field === "distance"
-                          ? distance(set.distanceMeters, distanceUnit)
-                          : field === "duration"
-                            ? set.durationSeconds === null
-                              ? "Not recorded"
-                              : formatFitnessDuration(
-                                  set.durationSeconds,
-                                  durationUnit,
-                                )
-                            : set[field] === null
-                              ? "Not recorded"
-                              : set[field]}
+            <Fragment key={set.id}>
+              <tr>
+                <th scope="row">{(set.position ?? index) + 1}</th>
+                {set.skipped || set.completed === false ? (
+                  <td colSpan={fields.length}>
+                    {set.skipped ? "Skipped" : "Unfinished"}
                   </td>
-                ))
+                ) : (
+                  fields.map((field) => (
+                    <td key={field}>
+                      {!exerciseTrackingFields[
+                        set.loggingType ?? mode ?? "reps_load"
+                      ].includes(field)
+                        ? visibleMeasurements
+                          ? "Not recorded"
+                          : "—"
+                        : field === "load"
+                          ? load(set.weightKg, weightUnit)
+                          : field === "distance"
+                            ? distance(set.distanceMeters, distanceUnit)
+                            : field === "duration"
+                              ? set.durationSeconds === null
+                                ? "Not recorded"
+                                : formatFitnessDuration(
+                                    set.durationSeconds,
+                                    durationUnit,
+                                  )
+                              : set[field] === null
+                                ? "Not recorded"
+                                : set[field]}
+                    </td>
+                  ))
+                )}
+              </tr>
+              {set.liveNote && (
+                <tr>
+                  <td
+                    colSpan={fields.length + 1}
+                    className="fitness-review-note"
+                  >
+                    <span className="sr-only">
+                      Set {(set.position ?? index) + 1} note.{" "}
+                    </span>
+                    {set.liveNote}
+                  </td>
+                </tr>
               )}
-            </tr>
+            </Fragment>
           ))}
         </tbody>
       </table>

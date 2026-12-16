@@ -74,7 +74,7 @@ test("quick chat hands its draft and frozen workout context to Assistant and ret
   ).toHaveText(
     (page.viewportSize()?.width ?? 1440) <= 900
       ? ["Calendar", "Fitness", "Food", "Tasks"]
-      : ["Calendar", "Fitness", "Food", "Tasks", "Routines", "Sleep", "Goals"],
+      : ["Calendar", "Fitness", "Food", "Sleep", "Tasks", "Routines", "Goals"],
   );
   await expect(launcher(page)).toBeVisible();
   const launchBox = (await launcher(page).boundingBox())!;

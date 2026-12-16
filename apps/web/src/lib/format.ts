@@ -1,5 +1,6 @@
 import type { Preferences } from "@168hours/contracts";
 import {
+  addDays,
   instantToLocalInput,
   zonedDateTimeFormat,
   localInputToInstant,
@@ -55,6 +56,22 @@ export function formatDate(
   return new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(
     new Date(value + "T12:00:00Z"),
   );
+}
+export function formatWeekRange(start: string) {
+  const end = addDays(start, 6);
+  const first = formatDate(start, { month: "long", day: "numeric" });
+  const last = formatDate(end, {
+    month: start.slice(0, 7) === end.slice(0, 7) ? undefined : "long",
+    day: "numeric",
+  });
+  const title = first + "-" + last;
+  const firstYear = start.slice(0, 4);
+  const lastYear = end.slice(0, 4);
+  const accessibleTitle =
+    firstYear === lastYear
+      ? title + ", " + lastYear
+      : first + ", " + firstYear + "-" + last + ", " + lastYear;
+  return { title, accessibleTitle };
 }
 export function localTimeField(
   timezone: string,

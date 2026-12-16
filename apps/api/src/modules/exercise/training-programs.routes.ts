@@ -34,6 +34,9 @@ export function trainingProgramsRoutes(
       ),
     ),
   );
+  r.get("/training-programs/next", async (_req, res) =>
+    res.json({ program: await programs.nextWorkout(currentUser(res).id) }),
+  );
   r.get("/training-programs/:id", async (req, res) =>
     res.json(
       await programs.get(currentUser(res).id, idSchema.parse(req.params.id)),

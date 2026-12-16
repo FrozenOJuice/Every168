@@ -1,5 +1,7 @@
 import type {
   Goal,
+  GoalWork,
+  GoalWorkInput,
   GoalInput,
   GoalsQuery,
   Page,
@@ -8,6 +10,18 @@ import type {
 import { writeHeaders, body, query, type Http } from "./http";
 export function goalsClient(http: Http) {
   return {
+    getGoalWork: (id: string) => http<GoalWork>(`/api/v1/goals/${id}/work`),
+    setGoalWork: (
+      id: string,
+      input: GoalWorkInput,
+      linked: boolean,
+      key: string,
+    ) =>
+      http<{ ok: boolean }>(`/api/v1/goals/${id}/work`, {
+        method: linked ? "POST" : "DELETE",
+        headers: writeHeaders(key),
+        body: body(input),
+      }),
     getGoals: (q: Partial<GoalsQuery> = {}) =>
       http<Page<Goal>>("/api/v1/goals" + query(q)),
     createGoal: (v: GoalInput, key?: string) =>

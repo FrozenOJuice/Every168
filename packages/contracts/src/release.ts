@@ -12,6 +12,6 @@ export function releaseFeatures(scope: ReleaseScope = "core") {
     tasks: true,
     food: true,
     assistant: scope === "preview",
-    trainingPrograms: scope === "preview",
+    trainingPrograms: true,
   };
 }

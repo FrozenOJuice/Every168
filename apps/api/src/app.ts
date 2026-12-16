@@ -45,6 +45,7 @@ export function createApp({
   categories,
   planning,
   goals,
+  goalWork,
   dashboard,
   nutrition,
   groceries,
@@ -132,7 +133,7 @@ export function createApp({
     ),
     ...(features.routines ? [routinesRoutes(routines, writes)] : []),
     ...(features.tasks ? [tasksRoutes(tasks, writes)] : []),
-    ...(features.goals ? [goalsRoutes(goals, writes)] : []),
+    ...(features.goals ? [goalsRoutes(goals, writes, goalWork)] : []),
     ...(features.legacyDashboard ? [dashboardRoutes(dashboard)] : []),
     ...(features.food
       ? [

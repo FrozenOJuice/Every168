@@ -5,6 +5,7 @@ import { workoutSeconds, type WorkoutTiming } from "@168hours/domain-utils";
 import type { ExerciseDraft } from "./strength-draft";
 
 export function LiveWorkoutStatus({
+  title,
   timing,
   onTogglePause,
   pauseDisabled,
@@ -14,6 +15,7 @@ export function LiveWorkoutStatus({
   finishDisabled,
   finishLabel,
 }: {
+  title: string;
   timing: WorkoutTiming;
   onTogglePause: () => void;
   pauseDisabled: boolean;
@@ -39,6 +41,7 @@ export function LiveWorkoutStatus({
   const readyToFinish = remaining === 0 && completed > 0;
   return (
     <div className="fitness-live-status">
+      <h1 className="fitness-live-title">{title}</h1>
       <div className="fitness-live-status-header">
         <div className="fitness-live-status-time">
           <div className="fitness-live-status-caption">

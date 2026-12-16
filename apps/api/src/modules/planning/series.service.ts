@@ -12,6 +12,7 @@ import {
   calendarItemInput,
   type Block,
   type CalendarItem,
+  type CalendarSearchQuery,
   type BlockInput,
   type CalendarItemInput,
   type PlanConversionInput,
@@ -69,6 +70,54 @@ const empty = (id: string): SeriesSnapshot => ({
   blocks: [],
   items: [],
 });
+export function seriesRangeLoader(
+  repo: ReturnType<typeof seriesRepository>,
+  transaction: RunInTransaction,
+) {
+  return async (
+    u: string,
+    first: string,
+    last: string,
+    filter?: CalendarSearchQuery,
+  ) => {
+    // Include overnight and multi-day occurrences, also when the rule uses a different timezone.
+    const from = addDays(first, -32),
+      to = addDays(last, 1);
+    await transaction(async (ctx) => {
+      for (const row of await repo.extendedRules(u, from, to, ctx, filter)) {
+        const rule = ruleOf(row);
+        const firstDeferred = addDays(rule.startDate, 366);
+        const start = from > firstDeferred ? from : firstDeferred;
+        const dates = await repo.existingDates(u, row.id, start, to, ctx);
+        const { occurrences } = expandPlannedSeries(rule, row.excludedDates, {
+          from: start,
+          to,
+        });
+        for (const o of occurrences) {
+          if (dates.has(o.date)) continue;
+          if (rule.kind === "all_day")
+            await repo.insertItem(u, row.id, o.date, rule, ctx);
+          else
+            await repo.insertBlock(
+              u,
+              row.id,
+              o.date,
+              {
+                title: rule.title,
+                notes: rule.notes,
+                categoryId: rule.categoryId,
+                goalId: rule.goalId,
+                startsAt: o.startsAt,
+                endsAt: o.endsAt,
+              },
+              ctx,
+            );
+        }
+      }
+    });
+  };
+}
+
 export function seriesService(
   repo: ReturnType<typeof seriesRepository>,
   categories: CategoriesService,
@@ -142,13 +191,24 @@ export function seriesService(
     removed: string[],
   ) {
     const expanded = expandSeries(v, excluded);
+    const previous = await repo.snapshot(u, id, ctx);
+    const firstYearEnd = addDays(v.startDate, 365);
+    const laterDates = new Set(
+      [...previous.blocks, ...previous.items]
+        .map((row) => row.occurrenceDate!)
+        .filter((date) => date > firstYearEnd),
+    );
+    for (const date of laterDates) {
+      const later = expandPlannedSeries(v, excluded, { from: date, to: date });
+      expanded.occurrences.push(...later.occurrences);
+      expanded.skippedDates.push(...later.skippedDates);
+    }
     if (!expanded.occurrences.length)
       throw new AppError(
         422,
         "EMPTY_SERIES",
         "This rule has no occurrences. Choose different dates or weekdays.",
       );
-    const previous = await repo.snapshot(u, id, ctx);
     const desired = new Set(expanded.occurrences.map((o) => o.date));
     const keep = (old: {
       occurrenceDate: string | null;
@@ -157,7 +217,7 @@ export function seriesService(
       preserve &&
       old.isException &&
       old.occurrenceDate! >= v.startDate &&
-      old.occurrenceDate! <= v.untilDate;
+      (!v.untilDate || old.occurrenceDate! <= v.untilDate);
     for (const old of previous.blocks)
       if (!desired.has(old.occurrenceDate!) && !keep(old))
         removed.push(
@@ -291,7 +351,11 @@ export function seriesService(
       let excluded = old.excludedDates;
       if (v.scope === "following") {
         const cut = v.fromDate;
-        if (!cut || cut < old.startDate || cut > old.untilDate)
+        if (
+          !cut ||
+          cut < old.startDate ||
+          (old.untilDate && cut > old.untilDate)
+        )
           throw new AppError(
             422,
             "SERIES_SCOPE",
@@ -353,7 +417,10 @@ export function seriesService(
         u,
         targetId,
         rule,
-        excluded.filter((d) => d >= rule.startDate && d <= rule.untilDate),
+        excluded.filter(
+          (d) =>
+            d >= rule.startDate && (!rule.untilDate || d <= rule.untilDate),
+        ),
         v.preserveExceptions,
         tx,
         removed,
@@ -399,7 +466,8 @@ export function seriesService(
       const removed: string[] = [];
       if (
         fromDate &&
-        (fromDate < old.startDate || fromDate > addDays(old.untilDate, 1))
+        (fromDate < old.startDate ||
+          (old.untilDate && fromDate > addDays(old.untilDate, 1)))
       )
         throw new AppError(
           422,
@@ -506,7 +574,7 @@ export function seriesService(
             v.scope === "following" ? old.occurrenceDate! : parent.startDate,
             delta,
           );
-          rule.untilDate = addDays(parent.untilDate, delta);
+          rule.untilDate = parent.untilDate && addDays(parent.untilDate, delta);
           rule.weekdays = parent.weekdays.map((d) => (d + (delta % 7) + 7) % 7);
           if ("startsAt" in target) {
             const time = instantToLocalInput(target.startsAt, parent.timezone);
@@ -711,7 +779,8 @@ export function seriesService(
               v.scope === "following" ? v.fromDate : old.startDate,
               dateDelta,
             );
-            details.untilDate = addDays(old.untilDate, dateDelta);
+            details.untilDate =
+              old.untilDate && addDays(old.untilDate, dateDelta);
             details.weekdays = old.weekdays.map(
               (d) => (d + (dateDelta % 7) + 7) % 7,
             );
@@ -772,10 +841,33 @@ export function seriesService(
             .sort((a, b) => a.id.localeCompare(b.id)),
           items: s.items.map(content).sort((a, b) => a.id.localeCompare(b.id)),
         });
-        const actual = refs(current);
+        // Browsing a later week can add pristine occurrences without changing the rule.
+        // Keep them in the inverse snapshot, but validate the original receipt against its own rows.
+        const comparable = current.map((state, index) => {
+          const after = change.after[index]!;
+          const captured = new Set(
+            [...after.blocks, ...after.items].map((row) => row.id),
+          );
+          const firstYearEnd =
+            after.series && addDays(after.series.startDate, 365);
+          const include = (row: Block | CalendarItem) =>
+            captured.has(row.id) ||
+            !firstYearEnd ||
+            row.seriesId !== state.id ||
+            !row.occurrenceDate ||
+            row.occurrenceDate <= firstYearEnd ||
+            row.version !== 1 ||
+            row.isException;
+          return {
+            ...state,
+            blocks: state.blocks.filter(include),
+            items: state.items.filter(include),
+          };
+        });
+        const actual = refs(comparable);
         if (
           !isDeepStrictEqual(
-            current.map(normalized),
+            comparable.map(normalized),
             change.after.map(normalized),
           ) ||
           actual.blocks.length !== v.blocks.length ||

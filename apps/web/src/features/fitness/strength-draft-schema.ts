@@ -6,6 +6,8 @@ const measurement = z.number().nullable();
 export const exerciseDraftSchema = z.object({
   exerciseId: z.string(),
   name: z.string(),
+  liveNote: z.string().nullable().optional(),
+  showNextTime: z.boolean().optional(),
   clientKey: z.string().optional(),
   id: z.string().optional(),
   loggingType: exerciseLoggingTypeSchema.optional(),
@@ -16,6 +18,8 @@ export const exerciseDraftSchema = z.object({
       id: z.string().optional(),
       clientKey: z.string().optional(),
       measurementOverride: exerciseLoggingTypeSchema.nullable().optional(),
+      liveNote: z.string().nullable().optional(),
+      showNextTime: z.boolean().optional(),
       reps: measurement,
       weightKg: measurement,
       durationSeconds: measurement,

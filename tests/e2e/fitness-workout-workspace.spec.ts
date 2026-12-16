@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-test("inline exercise library follows programs and preserves workout drafts", async ({
+test("exercise library and workout editor preserve workout drafts", async ({
   page,
 }, testInfo) => {
   const write = async (path: string, data: object, version?: number) => {
@@ -51,15 +51,14 @@ test("inline exercise library follows programs and preserves workout drafts", as
   await page.goto("/fitness");
   const navigation = page.getByRole("navigation", { name: "Fitness views" });
   await expect(navigation.getByRole("link")).toHaveText([
-    "Training",
+    "Workouts",
+    "Programs",
+    "Exercises",
     "History",
   ]);
-  await expect(page.locator(".fitness-exercise-panel")).toBeVisible();
-  const programs = await page
-    .locator(".fitness-program-overview")
-    .boundingBox();
-  const library = await page.locator(".fitness-exercise-panel").boundingBox();
-  expect(library!.y).toBeGreaterThanOrEqual(programs!.y + programs!.height);
+  await navigation
+    .getByRole("link", { name: "Exercises", exact: true })
+    .click();
   await page
     .getByRole("searchbox", { name: "Find an exercise", exact: true })
     .fill("Recall");
@@ -69,7 +68,7 @@ test("inline exercise library follows programs and preserves workout drafts", as
   );
   await page.getByRole("button", { name: "History", exact: true }).click();
   await expect(page.locator(".fitness-recall-section")).toContainText("45 kg");
-  await navigation.getByRole("link", { name: "Training", exact: true }).click();
+  await navigation.getByRole("link", { name: "Workouts", exact: true }).click();
   await page.getByRole("link", { name: "Create workout", exact: true }).click();
   const workout = page.getByRole("region", {
     name: "Workout workspace",

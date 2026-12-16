@@ -7,13 +7,22 @@ import { useFitnessNavigation } from "./fitness-navigation";
 import { useWorkoutBuilderRecovery } from "./workout-builder-recovery";
 import { WorkoutEditor } from "./workout-editor";
 import { useState, useRef, useCallback, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Dialog } from "@/components/ui/dialog";
+import { fromKilograms } from "@168hours/domain-utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { Toast, useToast, type ToastNotice } from "@/components/ui/toast";
 import { ContextMenu } from "@/components/ui/context-menu";
 import { z } from "zod";
-import { strengthPlanInput, type StrengthPlan } from "@168hours/contracts";
+import {
+  type TargetPeerRevision,
+  type ProgramTargetPeer,
+  type StrengthPlanInput,
+  targetPeerRevision,
+  strengthPlanInput,
+  type StrengthPlan,
+} from "@168hours/contracts";
 import { api } from "@/lib/api";
 import { useCommand, CommandError } from "@/lib/use-command";
 import { Loading, ErrorState } from "@/components/ui/feedback";
@@ -71,7 +80,7 @@ function WorkoutBuilder({
   plan?: StrengthPlan;
   initialExercise?: import("@168hours/contracts").Exercise;
 }) {
-  const { user } = useMe();
+  const { user, preferences } = useMe();
   const navigation = useFitnessNavigation();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -153,6 +162,7 @@ function WorkoutBuilder({
           .object({
             input: strengthPlanInput,
             asCopy: z.boolean(),
+            peers: z.array(targetPeerRevision).optional(),
             version: z.number().int().positive().nullable(),
           })
           .parse(value),
@@ -161,12 +171,15 @@ function WorkoutBuilder({
       v: {
         input: ReturnType<typeof planInput>;
         asCopy: boolean;
+        peers?: TargetPeerRevision[];
         version: number | null;
       },
       key: string,
     ) =>
       plan && !v.asCopy
-        ? api.updateStrengthPlan(plan.id, v.input, v.version!, key)
+        ? v.peers?.length
+          ? api.applyProgramTargets(plan.id, v.input, v.version!, v.peers, key)
+          : api.updateStrengthPlan(plan.id, v.input, v.version!, key)
         : api.createStrengthPlan(v.input, key),
     onSuccess: saved,
   });
@@ -175,7 +188,22 @@ function WorkoutBuilder({
       api.deleteStrengthPlan(plan!.id, plan!.version, key),
     onSuccess: saved,
   });
-  const busy = save.isPending || remove.isPending;
+  const [review, setReview] = useState<{
+    workout: StrengthPlanInput;
+    peers: ProgramTargetPeer[];
+    selected: string[];
+  } | null>(null);
+  const preview = useMutation({
+    mutationFn: (workout: StrengthPlanInput) =>
+      api.previewProgramTargets(plan!.id, workout),
+    onSuccess: (peers, workout) => {
+      if (peers.length)
+        setReview({ workout, peers, selected: peers.map((peer) => peer.id) });
+      else
+        save.mutate({ input: workout, version: plan!.version, asCopy: false });
+    },
+  });
+  const busy = save.isPending || remove.isPending || preview.isPending;
   // Ordinary edits already recover synchronously. Do not leave if they cannot
   // be recovered, or while a write is still deciding which record to return to.
   useUnsavedChanges(busy || (dirty && recovery.storageError), undefined, true);
@@ -206,11 +234,39 @@ function WorkoutBuilder({
     });
     return () => dismiss(id);
   }, [recovery.recovered, recovery.conflict, discardRecovered, show, dismiss]);
-  const saveAs = (isDraft: boolean, asCopy = false) => {
+  const saveAs = (
+    isDraft: boolean,
+    asCopy = false,
+    onlyThisWorkout = false,
+  ) => {
     if (busy || (recovery.conflict && !asCopy)) return;
     const parsed = strengthPlanInput.safeParse({ ...input, isDraft });
     if (parsed.success) {
       setValidationMode(null);
+      if (
+        plan &&
+        !plan.isDraft &&
+        !asCopy &&
+        !onlyThisWorkout &&
+        !isDraft &&
+        parsed.data.exercises.some((row) => {
+          const old = plan.exercises.find(
+            (e) => e.exerciseId === row.exerciseId,
+          );
+          return (
+            old &&
+            (old.sets.length !== row.sets.length ||
+              row.sets.some(
+                (s, i) =>
+                  s.targetReps !== old.sets[i]?.targetReps ||
+                  s.targetWeightKg !== old.sets[i]?.targetWeightKg,
+              ))
+          );
+        })
+      ) {
+        preview.mutate(parsed.data);
+        return;
+      }
       save.mutate({
         input: parsed.data,
         asCopy,
@@ -361,7 +417,20 @@ function WorkoutBuilder({
           }}
           footer={
             <>
-              {!cancelling && <CommandError command={save} />}
+              {preview.isError && (
+                <p role="alert" className="error">
+                  Couldn’t check matching workouts. Save again to retry or{" "}
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={busy || recovery.conflict}
+                    onClick={() => saveAs(false, false, true)}
+                  >
+                    Save only this workout
+                  </button>
+                </p>
+              )}
+              {!review && !cancelling && <CommandError command={save} />}
               {!deleting && <CommandError command={remove} />}
               <div className="fitness-builder-save-actions">
                 <button
@@ -427,6 +496,101 @@ function WorkoutBuilder({
           ]}
           onClose={closeActions}
         />
+      )}
+      {review && (
+        <Dialog
+          title="Update matching workouts?"
+          busy={busy}
+          onClose={() => {
+            if (!busy) setReview(null);
+          }}
+        >
+          <div className="form-stack">
+            <p>
+              These workouts share a program with {plan?.title}. Choose where to
+              apply the listed changes.
+            </p>
+            {review.peers.map((peer) => (
+              <label className="fitness-target-choice" key={peer.id}>
+                <input
+                  type="checkbox"
+                  checked={review.selected.includes(peer.id)}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setReview({
+                      ...review,
+                      selected: event.target.checked
+                        ? [...review.selected, peer.id]
+                        : review.selected.filter((id) => id !== peer.id),
+                    })
+                  }
+                />
+                <span>
+                  <strong>{peer.title}</strong>
+                  {peer.changes.map((change, index) => {
+                    const weight = change.field === "targetWeightKg";
+                    const display = (n: number | null) =>
+                      n === null
+                        ? "Unset"
+                        : weight
+                          ? Number(
+                              fromKilograms(n, preferences.weightUnit).toFixed(
+                                2,
+                              ),
+                            )
+                          : n;
+                    return (
+                      <small key={index}>
+                        {change.name} ·{" "}
+                        {change.field === "sets"
+                          ? "Sets"
+                          : weight
+                            ? "Weight"
+                            : "Reps"}{" "}
+                        {display(change.from)} → {display(change.to)}
+                        {weight && ` ${preferences.weightUnit}`}
+                      </small>
+                    );
+                  })}
+                </span>
+              </label>
+            ))}
+            <div className="actions">
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() =>
+                  save.mutate({
+                    input: review.workout,
+                    asCopy: false,
+                    version: plan!.version,
+                  })
+                }
+              >
+                Only this workout
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || !review.selected.length}
+                onClick={() =>
+                  save.mutate({
+                    input: review.workout,
+                    asCopy: false,
+                    version: plan!.version,
+                    peers: review.peers
+                      .filter((peer) => review.selected.includes(peer.id))
+                      .map(({ id, version }) => ({ id, version })),
+                  })
+                }
+              >
+                Update {review.selected.length + 1} workouts
+              </button>
+            </div>
+            <CommandError command={save} />
+          </div>
+        </Dialog>
       )}
       {deleting && (
         <FitnessConfirm

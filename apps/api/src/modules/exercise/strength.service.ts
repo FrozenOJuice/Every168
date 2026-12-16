@@ -1,3 +1,4 @@
+import { resumeWorkoutPauses } from "@168hours/domain-utils";
 import { normalizeMeasurementOverride } from "@168hours/contracts";
 import {
   CALENDAR_ACTIVITY_LIMIT,
@@ -67,6 +68,47 @@ export function strengthService(
         await planning.getBlock(u, v.linkedTimeBlockId, context);
       const row = await repo.start(u, v, context);
       return { ...row, exercises: [] };
+    },
+    async exerciseCues(u: string, id: string, exerciseId: string) {
+      return found(await repo.exerciseCues(u, id, exerciseId));
+    },
+    async dismissCue(
+      u: string,
+      id: string,
+      subjectId: string,
+      kind: "exercise" | "set",
+      version: number,
+      context: TransactionContext,
+    ) {
+      assertRevision(await repo.lockTiming(u, id, context), version);
+      found(await repo.clearCue(u, id, subjectId, kind, context));
+      return { ok: true };
+    },
+    async resume(
+      u: string,
+      id: string,
+      resumedAt: string,
+      version: number,
+      context: TransactionContext,
+    ) {
+      const workout = assertRevision(
+        await repo.lockTiming(u, id, context),
+        version,
+      );
+      const last = workout.pauses.at(-1);
+      if (workout.endedAt || !last || last.endsAt !== null)
+        throw new AppError(
+          409,
+          "BUSINESS_RULE",
+          "Only a paused workout can be resumed.",
+        );
+      await repo.setPauses(
+        u,
+        id,
+        resumeWorkoutPauses(workout.pauses, resumedAt),
+        context,
+      );
+      return { id };
     },
     async captureStartingSetup(
       u: string,

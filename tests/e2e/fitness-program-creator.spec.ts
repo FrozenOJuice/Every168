@@ -44,9 +44,17 @@ test("program creator searches all ready workouts and preserves off-page names, 
     await page.setViewportSize({ width: 320, height: 844 });
   await page.clock.install({ time: new Date("2026-10-28T12:00:00Z") });
   await page.goto("/fitness");
+  await page
+    .getByRole("navigation", { name: "Fitness views" })
+    .getByRole("link", { name: "Programs", exact: true })
+    .click();
   await page.getByRole("link", { name: "Create program", exact: true }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page).toHaveURL(/\/fitness$/);
+  await expect(page).toHaveURL(/\/fitness\/programs$/);
+  await page
+    .getByRole("navigation", { name: "Fitness views" })
+    .getByRole("link", { name: "Programs", exact: true })
+    .click();
   await page.getByRole("link", { name: "Create program", exact: true }).click();
   await page.getByLabel("Program name", { exact: true }).fill("My rotation");
   await page.getByRole("button", { name: "Add workout", exact: true }).click();
@@ -184,5 +192,5 @@ test("program creator searches all ready workouts and preserves off-page names, 
     .getByRole("dialog", { name: "Discard program changes?", exact: true })
     .getByRole("button", { name: "Discard changes", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/fitness$/);
+  await expect(page).toHaveURL(/\/fitness\/programs$/);
 });

@@ -45,7 +45,7 @@ function usePageLabel() {
             : path.startsWith("/fitness/history") ||
                 path.startsWith("/fitness/progress")
               ? "History"
-              : "Training";
+              : "Workouts";
     return { page: `Fitness · ${view}`, date };
   }
   if (path === "/tasks") {

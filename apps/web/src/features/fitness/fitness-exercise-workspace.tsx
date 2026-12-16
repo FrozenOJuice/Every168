@@ -47,6 +47,7 @@ export function FitnessExerciseWorkspace({
   const pathname = usePathname();
   const navigation = useFitnessNavigation();
   const exercisesView = pathname === "/fitness/exercises";
+  const programRoute = pathname.startsWith("/fitness/programs");
   const exerciseRoute = pathname.startsWith("/fitness/exercises");
   const [recordedSessionPath, setRecordedSession] = useState<string | null>(
     null,
@@ -159,10 +160,18 @@ export function FitnessExerciseWorkspace({
               <Link
                 href="/fitness"
                 aria-current={
-                  !progressView && !exerciseRoute ? "page" : undefined
+                  !progressView && !exerciseRoute && !programRoute
+                    ? "page"
+                    : undefined
                 }
               >
-                Training
+                Workouts
+              </Link>
+              <Link
+                href="/fitness/programs"
+                aria-current={programRoute ? "page" : undefined}
+              >
+                Programs
               </Link>
               <Link
                 href="/fitness/exercises"

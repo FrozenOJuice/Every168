@@ -268,6 +268,10 @@ test("domains share a clean Day panel with consistent controls and recovered edi
   await panel.getByRole("button", { name: "Today", exact: true }).click();
   await expect(dateButton()).toBeVisible();
   await closeDay();
+  await page
+    .getByRole("navigation", { name: "Fitness views" })
+    .getByRole("link", { name: "Programs", exact: true })
+    .click();
   await page.getByRole("link", { name: "Create program", exact: true }).click();
   await page
     .getByLabel("Program name", { exact: true })

@@ -11,6 +11,7 @@ import type { TransactionContext } from "../../shared/transactions.js";
 
 export function routinesService(repo: ReturnType<typeof routinesRepository>) {
   return {
+    goalWork: repo.goalWork,
     list: (u: string) => repo.list(u),
     get: (u: string, id: string) => repo.get(u, id).then(found),
     create: (u: string, v: RoutineInput, ctx?: TransactionContext) =>

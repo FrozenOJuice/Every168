@@ -434,8 +434,7 @@
 .creator-form-body > fieldset {
   padding-bottom: var(--space-1);
 }
-:is(.form-scroll-body, .creator-form-body) .editor-heading,
-.fitness-builder-scroll .fitness-builder-title {
+:is(.form-scroll-body, .creator-form-body) .editor-heading {
   position: sticky;
   top: 0;
   z-index: 2;

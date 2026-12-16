@@ -32,19 +32,23 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     "Calendar",
     "Fitness",
     "Food",
+    "Sleep",
     "Tasks",
     "Routines",
-    "Sleep",
     "Goals",
   ];
   await expect(navigation.getByRole("link")).toHaveText(
-    compactNavigation ? sections.slice(0, 4) : sections,
+    compactNavigation ? ["Calendar", "Fitness", "Food", "Tasks"] : sections,
   );
   if (compactNavigation) {
     const more = navigation.getByRole("button", { name: "More", exact: true });
     await more.click();
     const menu = page.getByRole("dialog", { name: "More", exact: true });
-    await expect(menu.getByRole("link")).toHaveText(sections.slice(4));
+    await expect(menu.getByRole("link")).toHaveText([
+      "Routines",
+      "Sleep",
+      "Goals",
+    ]);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.screenshot({ path: info.outputPath("mobile-more.png") });
     await page.keyboard.press("Escape");
@@ -162,12 +166,16 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
   await expect(
     page.getByRole("heading", { name: "My workouts", exact: true }),
   ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Fitness views" })
+    .getByRole("link", { name: "Programs", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Training programs", exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Create program", exact: true }),
-  ).toHaveCount(0);
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Exercise library", exact: true }),
   ).toHaveCount(0);
@@ -216,6 +224,7 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     page.getByRole("link", { name: "New task", exact: true }),
   ).toBeVisible();
   for (const resource of [
+    "training-programs",
     "tasks?date=2026-10-27&view=all",
     "goals",
     "routines",
@@ -223,14 +232,7 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     "tasks/day-links?date=2026-10-27",
   ])
     expect((await page.request.get(`/api/v1/${resource}`)).status()).toBe(200);
-  for (const path of [
-    "/assistant",
-    "/unscheduled",
-    "/fitness/programs",
-    "/fitness/programs/new",
-    `/fitness/programs/${randomUUID()}`,
-    `/fitness/programs/${randomUUID()}/edit`,
-  ]) {
+  for (const path of ["/assistant", "/unscheduled"]) {
     await page.goto(path);
     await expect(
       page.getByRole("heading", { name: "404", exact: true }),
@@ -244,8 +246,6 @@ test("normal scope exposes Calendar, Fitness, Food and Tasks while unfinished ar
     "cardio-activities",
     "calendar/templates",
     `calendar/templates/${randomUUID()}/preview?targetDate=2026-10-27`,
-    "training-programs",
-    `training-program-for-session/${randomUUID()}`,
   ]) {
     expect((await page.request.get(`/api/v1/${path}`)).status()).toBe(404);
   }

@@ -1,3 +1,4 @@
+import { goalWorkService } from "./modules/goals/goal-work.service.js";
 import { groceryTripsService } from "./modules/nutrition/grocery-trips.service.js";
 import { groceryTripsRepository } from "./modules/nutrition/grocery-trips.repository.js";
 import { groceriesService } from "./modules/nutrition/groceries.service.js";
@@ -28,7 +29,10 @@ import { requestMetrics } from "./infrastructure/logging/request-metrics.js";
 import { calendarItemsRepository } from "./modules/planning/calendar-items.repository.js";
 import { calendarItemsService } from "./modules/planning/calendar-items.service.js";
 import { seriesRepository } from "./modules/planning/series.repository.js";
-import { seriesService } from "./modules/planning/series.service.js";
+import {
+  seriesRangeLoader,
+  seriesService,
+} from "./modules/planning/series.service.js";
 import { templatesRepository } from "./modules/planning/templates.repository.js";
 import { templatesService } from "./modules/planning/templates.service.js";
 import { calendarSelectionRepository } from "./modules/planning/calendar-selection.repository.js";
@@ -84,7 +88,10 @@ export function compose(
     requiresEmailVerification(config),
   );
   const categories = categoriesService(categoriesRepository(db));
-  const goals = goalsService(goalsRepository(db), categories);
+  const goalRepo = goalsRepository(db);
+  const goals = goalsService(goalRepo, categories);
+  const seriesRepo = seriesRepository(db);
+  const loadSeriesRange = seriesRangeLoader(seriesRepo, runInTransaction);
   const planning = planningService(
     planningRepository(db),
     categories,
@@ -109,6 +116,7 @@ export function compose(
         await groceryTrips.restorePlanLinks(u, id, links, context);
       },
     },
+    loadSeriesRange,
   );
   const tasks = tasksService(tasksRepository(db), planning, identity);
   const calendarItems = calendarItemsService(
@@ -118,9 +126,10 @@ export function compose(
     planning,
     runInTransaction,
     features.unscheduled,
+    loadSeriesRange,
   );
   const series = seriesService(
-    seriesRepository(db),
+    seriesRepo,
     categories,
     goals,
     planning,
@@ -147,6 +156,7 @@ export function compose(
     calendarSearchRepository(db),
     identity,
     features.unscheduled,
+    loadSeriesRange,
   );
   const groceryTrips = groceryTripsService(
     groceryTripsRepository(db),
@@ -257,6 +267,7 @@ export function compose(
     },
   );
   return {
+    goalWork: goalWorkService(goalRepo, tasks, routines),
     accountSecurity,
     tasks,
     admin,

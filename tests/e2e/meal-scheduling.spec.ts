@@ -84,6 +84,7 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
     exact: true,
   });
   await expect(summary).toContainText("0 kcal");
+  await planned.getByText("More actions", { exact: true }).click();
   await planned
     .getByRole("button", { name: "Reschedule", exact: true })
     .click();
@@ -132,7 +133,9 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Retry save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(planned).toContainText("No meals scheduled for this day.");
+  await expect(
+    planned.getByRole("button", { name: "Log as eaten" }),
+  ).toHaveCount(0);
   await expect(summary).toContainText("600 kcal");
   await planned
     .getByRole("button", { name: "Schedule meal", exact: true })
@@ -143,6 +146,7 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
     .getByRole("button", { name: "Schedule meal", exact: true })
     .click();
   await expect(dialog).toHaveCount(0);
+  await planned.getByText("More actions", { exact: true }).click();
   await planned
     .getByRole("button", { name: "Remove plan", exact: true })
     .click();
@@ -150,7 +154,9 @@ test("schedule, reschedule, log and remove meals without changing the saved meal
   await confirmation
     .getByRole("button", { name: "Remove", exact: true })
     .click();
-  await expect(planned).toContainText("No meals scheduled for this day.");
+  await expect(
+    planned.getByRole("button", { name: "Log as eaten" }),
+  ).toHaveCount(0);
   await expect(summary).toContainText("600 kcal");
   await page.getByRole("button", { name: "Edit entry", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Edit food entry", exact: true });

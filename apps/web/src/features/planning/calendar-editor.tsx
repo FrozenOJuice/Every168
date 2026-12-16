@@ -256,9 +256,6 @@ export function CalendarEditor({
           {timedPlan && (
             <fieldset className="calendar-event-source-actions" disabled={busy}>
               <ScheduledWorkoutAction blockId={timedPlan.id} disabled={busy} />
-              {features.food && (
-                <GroceryBlockAction blockId={timedPlan.id} disabled={busy} />
-              )}
               {features.tasks && (
                 <TaskBlockAction blockId={timedPlan.id} disabled={busy} />
               )}
@@ -286,6 +283,12 @@ export function CalendarEditor({
               series={rule.data}
               trailing={
                 <>
+                  {timedPlan && features.food && (
+                    <GroceryBlockAction
+                      blockId={timedPlan.id}
+                      disabled={busy}
+                    />
+                  )}
                   {linkedPlan && (
                     <p className="notice">
                       Linked plan: {linkedPlan.title}. Planned and recorded time

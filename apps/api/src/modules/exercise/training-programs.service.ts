@@ -3,6 +3,7 @@ import { addDays, localDate, weekday } from "@168hours/domain-utils";
 import {
   trainingProgramInput,
   type TrainingProgramInput,
+  type ProgramWorkoutShortcut,
   type TrainingProgramQuery,
   type ProgramScheduleInput,
   type PageQuery,
@@ -43,6 +44,63 @@ function nextTrainingDate(date: string, days: number[]) {
     if (days.includes(weekday(candidate))) return candidate;
   }
   return date;
+}
+type LatestProgress = {
+  occurrence: Pick<
+    Entry["occurrence"],
+    "skippedAt" | "sequence" | "position" | "cycle" | "plannedDate" | "stepId"
+  >;
+  session: { endedAt: Date | null } | null;
+};
+function progress(
+  program: Details["program"],
+  latest: LatestProgress | null,
+  today: string,
+  timezone: string,
+) {
+  const pending =
+    latest && !latest.occurrence.skippedAt && !latest.session?.endedAt;
+  let sequence = 0,
+    position = 0,
+    cycle = 1;
+  let date = program.trainingDays.length
+    ? program.startDate
+    : [program.startDate, today].sort().at(-1)!;
+  if (latest) {
+    const item = latest.occurrence;
+    if (pending) {
+      sequence = item.sequence;
+      position = item.position;
+      cycle = item.cycle;
+      date = item.plannedDate ?? date;
+    } else {
+      sequence = item.sequence + 1;
+      const previousPosition = program.steps.findIndex(
+        (s) => s.id === item.stepId,
+      );
+      const candidate =
+        previousPosition >= 0 ? previousPosition + 1 : item.position;
+      position = candidate >= program.steps.length ? 0 : candidate;
+      cycle = item.cycle + (candidate >= program.steps.length ? 1 : 0);
+      const completedDate = localDate(
+        item.skippedAt ?? latest.session!.endedAt!,
+        timezone,
+      );
+      date = program.trainingDays.length
+        ? addDays(
+            [
+              item.plannedDate ?? completedDate,
+              completedDate,
+              program.startDate,
+            ]
+              .sort()
+              .at(-1)!,
+            1,
+          )
+        : [program.startDate, today].sort().at(-1)!;
+    }
+  }
+  return { pending, sequence, position, cycle, date };
 }
 export function trainingProgramsService(
   repo: ReturnType<typeof trainingProgramsRepository>,
@@ -120,46 +178,9 @@ export function trainingProgramsService(
         available: !!p && p.kind === "workout" && !p.isDraft,
       };
     });
-    const pending =
-      latest && !latest.occurrence.skippedAt && !latest.session?.endedAt;
-    let sequence = 0,
-      position = 0,
-      cycle = 1;
-    let date = program.trainingDays.length
-      ? program.startDate
-      : [program.startDate, today].sort().at(-1)!;
-    if (latest) {
-      const item = latest.occurrence;
-      if (pending) {
-        sequence = item.sequence;
-        position = item.position;
-        cycle = item.cycle;
-        date = item.plannedDate ?? date;
-      } else {
-        sequence = item.sequence + 1;
-        const previousPosition = steps.findIndex((s) => s.id === item.stepId);
-        const candidate =
-          previousPosition >= 0 ? previousPosition + 1 : item.position;
-        position = candidate >= steps.length ? 0 : candidate;
-        cycle = item.cycle + (candidate >= steps.length ? 1 : 0);
-        const completedDate = localDate(
-          item.skippedAt ?? latest.session!.endedAt!,
-          timezone,
-        );
-        date = program.trainingDays.length
-          ? addDays(
-              [
-                item.plannedDate ?? completedDate,
-                completedDate,
-                program.startDate,
-              ]
-                .sort()
-                .at(-1)!,
-              1,
-            )
-          : [program.startDate, today].sort().at(-1)!;
-      }
-    }
+    const state = progress(program, latest, today, timezone);
+    const { sequence, position, cycle, date } = state;
+    const pending = latest && state.pending;
     const step = pending
       ? steps.find((s) => s.id === latest.occurrence.stepId)
       : steps[position]!;
@@ -253,6 +274,93 @@ export function trainingProgramsService(
   }
   return {
     get,
+    async nextWorkout(u: string, now = new Date()) {
+      const { timezone } = await identity.getPreferences(u);
+      const today = localDate(now, timezone);
+      let best: {
+        program: ProgramWorkoutShortcut;
+        scheduled: boolean;
+        distance: number;
+      } | null = null;
+      let cursor: string | undefined;
+      do {
+        const page = await repo.list(u, {
+          paused: "active",
+          limit: 100,
+          cursor,
+        });
+        const latest = await repo.latestForPrograms(
+          u,
+          page.items.map((p) => p.id),
+        );
+        const candidates = page.items.map((program) => {
+          const last = latest.get(program.id) ?? null;
+          const { pending, sequence, position, date } = progress(
+            program,
+            last,
+            today,
+            timezone,
+          );
+          return {
+            program,
+            sequence,
+            step:
+              pending && last
+                ? program.steps.find(
+                    (step) => step.id === last.occurrence.stepId,
+                  )
+                : program.steps[position],
+            suggested: pending
+              ? date
+              : nextTrainingDate(date, program.trainingDays),
+            pending: pending ? last : null,
+          };
+        });
+        const blocks = await planning.blocksByIds(
+          u,
+          candidates.flatMap((c) =>
+            c.pending?.blockId ? [c.pending.blockId] : [],
+          ),
+        );
+        const titles = await repo.readyTitles(
+          u,
+          candidates.flatMap((c) => (c.step ? [c.step.workoutId] : [])),
+        );
+        for (const c of candidates) {
+          if (c.pending?.session) continue;
+          const title = c.pending?.planId
+            ? c.pending.title
+            : c.step && titles.get(c.step.workoutId);
+          if (!title) continue;
+          const block = blocks.find((b) => b.id === c.pending?.blockId);
+          const scheduled = !!block && block.endsAt > now;
+          const distance = scheduled
+            ? block.startsAt.getTime()
+            : Math.abs(
+                Date.parse(
+                  block ? localDate(block.startsAt, timezone) : c.suggested,
+                ) - Date.parse(today),
+              );
+          if (
+            !best ||
+            (scheduled && !best.scheduled) ||
+            (scheduled === best.scheduled && distance < best.distance)
+          )
+            best = {
+              scheduled,
+              distance,
+              program: {
+                id: c.program.id,
+                title: c.program.title,
+                version: c.program.version,
+                next: { title, sequence: c.sequence },
+              },
+            };
+        }
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return best?.program ?? null;
+    },
     async list(u: string, q: TrainingProgramQuery) {
       const page = await repo.list(u, q);
       return {

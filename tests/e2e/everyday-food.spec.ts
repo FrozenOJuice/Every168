@@ -1,4 +1,4 @@
-import { foodView as view } from "./helpers/food-navigation";
+import { foodView as view, openCustomFood } from "./helpers/food-navigation";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -64,9 +64,7 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
     .getByRole("button", { name: "Add ingredient", exact: true })
     .click();
   await recipeEditor.getByRole("button", { name: /Rice.*100 g/ }).click();
-  await recipeEditor
-    .getByLabel("Servings of Rice · 100 g", { exact: true })
-    .fill("5");
+  await recipeEditor.getByLabel("Amount of Rice", { exact: true }).fill("500");
   await recipeEditor.getByLabel("Makes (portions)", { exact: true }).fill("2");
   await recipeEditor
     .getByLabel("Step 1", { exact: true })
@@ -75,9 +73,7 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
     .getByRole("button", { name: "Save meal", exact: true })
     .click();
   await expect(recipeEditor).toHaveCount(0);
-  await expect(
-    page.getByText("250 kcal per serving", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("250 kcal", { exact: true })).toBeVisible();
   await view(page, "Saved Meals");
   await page.getByRole("link", { name: "Create meal", exact: true }).click();
   await page
@@ -94,12 +90,8 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
     .click();
   await page
     .getByRole("region", { name: "Create meal", exact: true })
-    .getByLabel("Servings of Rice pot · 1 serving", { exact: true })
+    .getByLabel("Amount of Rice pot", { exact: true })
     .fill("0.5");
-  await page
-    .getByRole("region", { name: "Create meal", exact: true })
-    .getByText("Add ingredient", { exact: true })
-    .click();
   await page
     .getByRole("region", { name: "Create meal", exact: true })
     .getByRole("button", { name: /^Rice.*100 g/ })
@@ -109,9 +101,7 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
     .getByRole("button", { name: "Save meal", exact: true })
     .click();
   await expect(page).toHaveURL(/view=meals/);
-  await expect(
-    page.getByText("225 kcal per serving", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("225 kcal", { exact: true })).toBeVisible();
   await page
     .getByRole("button", { name: "Favourite Rice lunch", exact: true })
     .click();
@@ -121,8 +111,9 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
   await page
     .locator(".food-library-grid article")
     .filter({ hasText: "Rice lunch" })
-    .getByRole("button", { name: "Log meal", exact: true })
+    .getByRole("link", { name: "Rice lunch", exact: true })
     .click();
+  await page.getByRole("button", { name: "Log meal", exact: true }).click();
   await dialog(page)
     .getByLabel("Eaten at", { exact: true })
     .fill("2026-10-23T12:00");
@@ -149,17 +140,12 @@ test("create food, recipe and saved meal, adjust a logged meal and retain histor
   });
   await expect(totals).toContainText("350 kcal");
   await expect(totals).toContainText("0 g");
-  await view(page, "Foods");
-  await dialog(page)
-    .getByRole("button", { name: "Edit food Rice", exact: true })
-    .click();
-  await dialog(page).getByLabel("Calories (kcal)", { exact: true }).fill("200");
-  await dialog(page)
-    .getByRole("button", { name: "Save food", exact: true })
-    .click();
-  await dialog(page)
-    .getByRole("button", { name: "Close dialog", exact: true })
-    .click();
+  const rice = await openCustomFood(page, "Rice");
+  await rice.getByRole("link", { name: "Edit food", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Edit food", exact: true });
+  await editor.getByLabel("Calories (kcal)", { exact: true }).fill("200");
+  await editor.getByRole("button", { name: "Save food", exact: true }).click();
+  await expect(rice).toBeVisible();
   await view(page, "Today");
   await expect(totals).toContainText("350 kcal");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -252,28 +238,16 @@ test("quick entries, unknown nutrition, water and weight, history and archive ar
   await expect(
     page.getByRole("heading", { name: "Restaurant dinner", exact: true }),
   ).toBeVisible();
-  await view(page, "Foods");
-  await dialog(page)
-    .getByRole("button", { name: "Archive food Coffee", exact: true })
-    .click();
+  const coffee = await openCustomFood(page, "Coffee");
+  await coffee.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(
-    dialog(page).getByRole("button", { name: /^Coffee/ }),
-  ).toHaveCount(0);
-  await dialog(page)
-    .getByRole("button", { name: "Archived foods", exact: true })
-    .click();
-  await expect(
-    dialog(page).getByRole("button", { name: /^Coffee/ }),
+    coffee.getByRole("button", { name: "Log food", exact: true }),
   ).toBeDisabled();
-  await dialog(page)
-    .getByRole("button", { name: "Restore food Coffee", exact: true })
-    .click();
-  await dialog(page)
-    .getByRole("button", { name: "Archived foods", exact: true })
-    .click();
+  await openCustomFood(page, "Coffee", true);
+  await coffee.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(
-    dialog(page).getByRole("button", { name: /^Coffee/ }),
-  ).toBeVisible();
+    coffee.getByRole("button", { name: "Log food", exact: true }),
+  ).toBeEnabled();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.screenshot({
     path: info.outputPath("food-library.png"),

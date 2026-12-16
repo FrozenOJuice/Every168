@@ -138,7 +138,7 @@ test("empty collections, date ranges and searches share one accessible presentat
   await expect(meals.locator(".empty-state")).toHaveCount(0);
   await page.unroute("**/api/v1/foods?**");
 
-  await page.getByRole("link", { name: "Today", exact: true }).click();
+  await page.getByRole("link", { name: "Diary", exact: true }).click();
   expect(
     await appearance(
       page.getByText("No food recorded for this day.", { exact: true }),

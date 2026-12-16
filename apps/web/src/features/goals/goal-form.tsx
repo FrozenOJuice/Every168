@@ -1,4 +1,5 @@
 "use client";
+import { useFieldArray } from "react-hook-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { goalInput, type Goal } from "@168hours/contracts";
 import { api } from "@/lib/api";
@@ -15,6 +16,7 @@ export function GoalForm({
   const form = useZodForm(
     goalInput,
     goal ?? {
+      milestones: [],
       title: "",
       description: null,
       categoryId: null,
@@ -22,6 +24,11 @@ export function GoalForm({
       status: "active",
     },
   );
+  const milestones = useFieldArray({
+    control: form.control,
+    name: "milestones",
+    keyName: "fieldKey",
+  });
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: api.getCategories,
@@ -69,6 +76,39 @@ export function GoalForm({
         <option value="paused">Paused</option>
         <option value="archived">Archived</option>
       </Field>
+      <fieldset className="form-stack">
+        <legend>Milestones (optional)</legend>
+        {milestones.fields.map((item, index) => (
+          <div key={item.fieldKey} className="row">
+            <Field
+              name={`milestones.${index}.title`}
+              label={`Milestone ${index + 1}`}
+            />
+            <button
+              className="button"
+              type="button"
+              aria-label={`Remove milestone ${index + 1}`}
+              onClick={() => milestones.remove(index)}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <button
+          className="button"
+          type="button"
+          disabled={milestones.fields.length >= 100}
+          onClick={() =>
+            milestones.append({
+              id: crypto.randomUUID(),
+              title: "",
+              completed: false,
+            })
+          }
+        >
+          Add milestone
+        </button>
+      </fieldset>
       <Submit>{goal ? "Save goal" : "Create goal"}</Submit>
     </Form>
   );

@@ -25,6 +25,7 @@ export function calendarItemsService(
   planning: PlanningService,
   transaction: RunInTransaction,
   allowUnscheduled: boolean,
+  loadSeriesRange?: (u: string, from: string, to: string) => Promise<void>,
 ) {
   async function validate(
     u: string,
@@ -45,8 +46,10 @@ export function calendarItemsService(
         throw new AppError(404, "NOT_FOUND", "Plan not found.");
       return item;
     },
-    range: (u: string, from: string, to: string) =>
-      repo.range(u, from, to, allowUnscheduled),
+    async range(u: string, from: string, to: string) {
+      await loadSeriesRange?.(u, from, to);
+      return repo.range(u, from, to, allowUnscheduled);
+    },
     seriesState: repo.seriesState,
     backlog(u: string, q: PageQuery) {
       if (!allowUnscheduled)

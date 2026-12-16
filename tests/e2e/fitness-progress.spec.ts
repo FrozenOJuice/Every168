@@ -75,27 +75,23 @@ test("exercise recall, weekly totals and records work with units, empty modes an
   page,
 }, testInfo) => {
   const { exercise, workouts, write } = await setup(page);
-  await page.goto("/fitness");
-  await page.getByRole("link", { name: "History", exact: true }).click();
-  await page.getByText("Weekly totals", { exact: true }).click();
-  await page.getByLabel("Week containing", { exact: true }).fill("2026-10-14");
-  await expect(page).toHaveURL(/date=2026-10-14/);
+  await page.goto("/fitness/history?date=2026-10-14");
   await expect(
-    page.getByRole("heading", { name: "Week of Oct 12, 2026" }),
+    page.getByRole("button", { name: "Choose week, October 12-18, 2026" }),
   ).toBeVisible();
-  const cards = page.locator(".fitness-progress-metrics");
+  const cards = page.locator(".fitness-week-totals");
   await expect(
-    cards
-      .locator("div")
-      .filter({ has: page.getByText("Finished workouts", { exact: true }) })
-      .locator("dd"),
+    cards.locator("div").filter({ hasText: "Workouts" }).locator("dd"),
   ).toHaveText("2");
-  await expect(cards).toContainText("2h 00m");
-  await expect(cards).toContainText("820 kg·reps · 2 incomplete sets");
-  await page.getByRole("link", { name: "Previous week", exact: true }).click();
-  await expect(cards).toContainText("0h 00m");
-  await page.getByRole("link", { name: "Next week", exact: true }).click();
-  await expect(cards).toContainText("2h 00m");
+  await expect(cards).toContainText("2h");
+  await page
+    .getByRole("button", { name: "Previous week", exact: true })
+    .click();
+  await expect(
+    page.getByText("No finished workouts this week.", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next week", exact: true }).click();
+  await expect(cards).toContainText("2h");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.screenshot({
     path: testInfo.outputPath("weekly-progress.png"),
@@ -258,7 +254,7 @@ test("progress has useful empty states and retry after a read failure", async ({
 }) => {
   await setup(page, false);
   let fail = true;
-  await page.route("**/api/v1/fitness-progress", async (route) => {
+  await page.route("**/api/v1/fitness-progress?**", async (route) => {
     if (fail)
       await route.fulfill({
         status: 503,
@@ -273,7 +269,6 @@ test("progress has useful empty states and retry after a read failure", async ({
     else await route.continue();
   });
   await page.goto("/fitness/history");
-  await page.getByText("Weekly totals", { exact: true }).click();
   await expect(
     page.getByText("Progress is temporarily unavailable.", { exact: true }),
   ).toBeVisible();
@@ -352,6 +347,12 @@ test("history measurement choices change displayed values without excluding mixe
   ]);
   await expect(last).toContainText("Not recorded");
   await expect(history.locator(".fitness-session-history")).toHaveCount(3);
+  await expect(
+    history.locator(".fitness-session-history").first(),
+  ).not.toContainText("1m");
+  await expect(
+    history.locator(".fitness-session-history").nth(1),
+  ).not.toContainText("reps");
   await expect(records).toContainText("Heaviest weight");
   await expect(records).not.toContainText("Most reps");
   await expect(records).not.toContainText("Longest recorded duration");

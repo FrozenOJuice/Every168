@@ -34,6 +34,7 @@ import {
 import { restSource, type RestSource } from "./session-rest-state";
 import { WorkoutNumberField } from "./workout-number-field";
 import { RestBetweenSets } from "./rest-between-sets";
+import { LiveNote, ExerciseCues } from "./live-notes";
 import { ExerciseRecall } from "./exercise-recall";
 import { formatFitnessDuration } from "./rest-duration";
 import { workoutExerciseSummary } from "./workout-exercise-summary";
@@ -192,6 +193,7 @@ function LiveExercise({
   const doneMessage = useRef<HTMLDivElement>(null);
   const [choosing, setChoosing] = useState<{
     anchor: HTMLButtonElement;
+    inline: boolean;
     x: number;
     y: number;
   } | null>(null);
@@ -457,6 +459,12 @@ function LiveExercise({
       >
         <div className="fitness-exercise-body-clip">
           <div className="fitness-live-exercise-content">
+            {open && (
+              <ExerciseCues
+                exerciseId={exercise.exerciseId}
+                sessionId={sessionId}
+              />
+            )}
             {exercise.notes && (
               <p className="fitness-live-note">{exercise.notes}</p>
             )}
@@ -563,6 +571,24 @@ function LiveExercise({
                           )}
                         </div>
                       )}
+                      {(index === active ||
+                        item.completed ||
+                        item.skipped ||
+                        item.liveNote) && (
+                        <LiveNote
+                          label={`Set ${index + 1} note`}
+                          value={item}
+                          disabled={disabled}
+                          onChange={(note) =>
+                            onChange({
+                              ...exercise,
+                              sets: exercise.sets.map((entry, i) =>
+                                i === index ? { ...entry, ...note } : entry,
+                              ),
+                            })
+                          }
+                        />
+                      )}
                     </div>
                     {index < exercise.sets.length - 1 && (
                       <RestBetweenSets
@@ -583,6 +609,13 @@ function LiveExercise({
                 );
               })}
             </ol>
+            <LiveNote
+              label="Exercise note"
+              value={exercise}
+              disabled={disabled}
+              onChange={(note) => onChange({ ...exercise, ...note })}
+            />
+
             {(unfinishedExercises.length > 0 ||
               (active === null &&
                 (!exercise.sets.length || !hasCompletedSets))) && (
@@ -620,12 +653,16 @@ function LiveExercise({
                           const rect = anchor.getBoundingClientRect();
                           setChoosing({
                             anchor,
+                            inline:
+                              window.matchMedia("(max-width: 600px)").matches,
                             x: rect.left,
                             y: rect.bottom + 4,
                           });
                         }}
                       >
-                        Choose exercise{" "}
+                        {choosing?.inline
+                          ? "Close exercise choices"
+                          : "Choose exercise"}{" "}
                         <ChevronDown size={16} aria-hidden="true" />
                       </button>
                       {active === null && nextExercise && (

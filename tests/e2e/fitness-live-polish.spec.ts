@@ -59,6 +59,18 @@ test("adjust running rest, switch mid-exercise and finish early", async ({
     name: "Current set",
     exact: true,
   });
+  const back = page.getByRole("link", {
+    name: "Back to Workouts",
+    exact: true,
+  });
+  await back.click();
+  await expect(page).toHaveURL(/\/fitness$/);
+  await page.goBack();
+  await expect(
+    page
+      .locator(".fitness-live-status")
+      .getByRole("heading", { name: plan.title, level: 1 }),
+  ).toBeVisible();
   await expect(current).toBeVisible();
   const notes = page.getByRole("region", {
     name: "Workout notes",
@@ -130,7 +142,11 @@ test("adjust running rest, switch mid-exercise and finish early", async ({
     exact: true,
   });
   await choose.click();
-  await choose.click();
+  await (
+    testInfo.project.name === "phone"
+      ? bench.getByRole("button", { name: "Close exercise choices" })
+      : choose
+  ).click();
   await expect(
     page.getByRole("menu", { name: "Choose next exercise" }),
   ).toHaveCount(0);
@@ -186,9 +202,8 @@ test("adjust running rest, switch mid-exercise and finish early", async ({
     ).toBe(true);
     await expect(
       page
-        .getByRole("button", { name: "Edit workout", exact: true })
-        .locator("span")
-        .first(),
+        .locator(".fitness-live-footer")
+        .getByText("Edit workout", { exact: true }),
     ).toBeVisible();
   }
   await early.click();

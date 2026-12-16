@@ -1,4 +1,4 @@
-import { and, eq, desc, sql } from "drizzle-orm";
+import { inArray, and, eq, desc, sql } from "drizzle-orm";
 import type { PageQuery, TrainingProgramQuery } from "@168hours/contracts";
 import type {
   Database,
@@ -110,6 +110,52 @@ export function trainingProgramsRepository(db: Database) {
         .orderBy(desc(programs.createdAt), desc(programs.id))
         .limit(q.limit + 1);
       return pageResult(rows, q.limit);
+    },
+    async latestForPrograms(u: string, ids: string[]) {
+      const rows = ids.length
+        ? await db
+            .selectDistinctOn([occurrences.programId], {
+              programId: occurrences.programId,
+              occurrence: occurrences,
+              session: { id: workouts.id, endedAt: workouts.endedAt },
+              blockId: plans.timeBlockId,
+              planId: plans.id,
+              title: occurrences.workoutTitleSnapshot,
+            })
+            .from(occurrences)
+            .leftJoin(
+              plans,
+              and(eq(plans.id, occurrences.planId), eq(plans.userId, u)),
+            )
+            .leftJoin(
+              workouts,
+              and(eq(workouts.id, plans.sessionId), eq(workouts.userId, u)),
+            )
+            .where(
+              and(
+                eq(occurrences.userId, u),
+                inArray(occurrences.programId, ids),
+              ),
+            )
+            .orderBy(occurrences.programId, desc(occurrences.sequence))
+        : [];
+      return new Map(rows.map((row) => [row.programId, row]));
+    },
+    async readyTitles(u: string, ids: string[]) {
+      const rows = ids.length
+        ? await db
+            .select({ id: plans.id, title: plans.title })
+            .from(plans)
+            .where(
+              and(
+                eq(plans.userId, u),
+                inArray(plans.id, ids),
+                eq(plans.kind, "workout"),
+                eq(plans.isDraft, false),
+              ),
+            )
+        : [];
+      return new Map(rows.map((row) => [row.id, row.title]));
     },
     async history(u: string, id: string, q: PageQuery) {
       const rows = await occurrenceRows(db)

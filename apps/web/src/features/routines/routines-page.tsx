@@ -1,6 +1,7 @@
 "use client";
 import { useConfirm } from "@/components/ui/confirmation-provider";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { routineInput, type Routine } from "@168hours/contracts";
@@ -16,10 +17,19 @@ import {
 
 const queryKey = ["routines"];
 
-export function RoutinesPage({ embedded = false }: { embedded?: boolean }) {
+export function RoutinesPage({
+  embedded = false,
+  routineId,
+}: {
+  routineId?: string;
+  embedded?: boolean;
+}) {
   const cache = useQueryClient();
   const [editing, setEditing] = useState<Routine | "new" | null>(null);
   const query = useQuery({ queryKey, queryFn: api.getRoutines });
+  const visible = query.data?.filter(
+    (item) => !routineId || item.id === routineId,
+  );
   return (
     <>
       <PageHeading
@@ -31,13 +41,14 @@ export function RoutinesPage({ embedded = false }: { embedded?: boolean }) {
           Add routine
         </button>
       </PageHeading>
+      {routineId && <Link href="/routines">All routines</Link>}
       {query.isPending ? (
         <Loading />
       ) : query.error ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
-      ) : query.data.length ? (
+      ) : visible?.length ? (
         <div className="routine-grid">
-          {query.data.map((routine) => (
+          {visible.map((routine) => (
             <RoutineCard
               key={`${routine.id}:${routine.version}`}
               routine={routine}
@@ -53,7 +64,9 @@ export function RoutinesPage({ embedded = false }: { embedded?: boolean }) {
           ))}
         </div>
       ) : (
-        <Empty>No routines yet.</Empty>
+        <Empty>
+          {routineId ? "This routine is unavailable." : "No routines yet."}
+        </Empty>
       )}
       {editing && (
         <Dialog

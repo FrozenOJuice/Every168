@@ -107,9 +107,16 @@ export function TimeForm({
       timeBlockId: timeEntryInput.shape.timeBlockId,
       startsAt: z.string(),
       endsAt: z.string(),
-      repeat: z.enum(["never", "daily", "weekly", "custom"]),
+      repeat: z.enum([
+        "never",
+        "daily",
+        "weekly",
+        "monthly",
+        "yearly",
+        "custom",
+      ]),
       repeatUntil: z.string(),
-      repeatFrequency: z.enum(["daily", "weekly"]),
+      repeatFrequency: z.enum(["daily", "weekly", "monthly", "yearly"]),
       repeatInterval: z.number().int().min(1).max(52),
       repeatWeekdays: z.array(z.number().int().min(0).max(6)),
       allDay: z.boolean(),
@@ -157,15 +164,15 @@ export function TimeForm({
             ? value.allDayDate
             : value.startsAt.slice(0, 10);
       if (
-        !dateSchema.safeParse(value.repeatUntil).success ||
-        !dateSchema.safeParse(repeatDate).success ||
-        value.repeatUntil < repeatDate ||
-        daysBetween(repeatDate, value.repeatUntil) >= 366
+        value.repeatUntil &&
+        (!dateSchema.safeParse(value.repeatUntil).success ||
+          !dateSchema.safeParse(repeatDate).success ||
+          value.repeatUntil < repeatDate)
       )
         context.addIssue({
           code: "custom",
           path: ["repeatUntil"],
-          message: "Choose an end date within one year of the start.",
+          message: "Choose an end date on or after the start.",
         });
       const weekly =
         value.repeat === "weekly" ||
@@ -286,20 +293,20 @@ export function TimeForm({
     repeat !== "never" &&
     selectedDuration !== null &&
     Number.isInteger(selectedDuration) &&
-    repeatUntil &&
-    dateSchema.safeParse(repeatUntil).success &&
-    repeatUntil >= (allDay ? allDayDate : start.slice(0, 10)) &&
+    (!repeatUntil ||
+      (dateSchema.safeParse(repeatUntil).success &&
+        repeatUntil >= (allDay ? allDayDate : start.slice(0, 10)))) &&
     dateSchema.safeParse(start.slice(0, 10)).success &&
-    daysBetween(allDay ? allDayDate : start.slice(0, 10), repeatUntil) < 366 &&
+    dateSchema.safeParse(allDay ? allDayDate : start.slice(0, 10)).success &&
     (!weekly || repeatWeekdays.length)
       ? expandPlannedSeries({
           kind: allDay ? "all_day" : "timed",
           startDate: allDay ? allDayDate : start.slice(0, 10),
-          untilDate: repeatUntil,
+          untilDate: repeatUntil || null,
           startMinute:
             Number(start.slice(11, 13)) * 60 + Number(start.slice(14, 16)),
           durationMinutes: selectedDuration,
-          frequency: frequency as "daily" | "weekly",
+          frequency: frequency as "daily" | "weekly" | "monthly" | "yearly",
           interval,
           weekdays: repeatWeekdays,
           timezone,
@@ -388,7 +395,7 @@ export function TimeForm({
       onSubmit={async (v, key) => {
         const changedRule =
           series &&
-          (v.repeatUntil !== series.untilDate ||
+          ((v.repeatUntil || null) !== series.untilDate ||
             (v.repeat === "custom" ? v.repeatFrequency : v.repeat) !==
               series.frequency ||
             (v.repeat === "custom" ? v.repeatInterval : 1) !==
@@ -436,11 +443,11 @@ export function TimeForm({
             savedPlan,
             draft,
             {
-              untilDate: v.repeatUntil,
+              untilDate: v.repeatUntil || null,
               frequency:
                 v.repeat === "custom"
                   ? v.repeatFrequency
-                  : (v.repeat as "daily" | "weekly"),
+                  : (v.repeat as "daily" | "weekly" | "monthly" | "yearly"),
               interval: v.repeat === "custom" ? v.repeatInterval : 1,
               weekdays: v.repeatWeekdays,
             },
@@ -604,7 +611,7 @@ export function TimeForm({
                   dateSpan: daysBetween(input.date!, input.endDate!) + 1,
                   timezone,
                   startDate: v.allDayDate,
-                  untilDate: v.repeatUntil,
+                  untilDate: v.repeatUntil || null,
                   startMinute: 0,
                   durationMinutes: 1440,
                   frequency:
@@ -666,7 +673,7 @@ export function TimeForm({
             notes: v.notes,
             timezone,
             startDate: v.startsAt.slice(0, 10),
-            untilDate: v.repeatUntil,
+            untilDate: v.repeatUntil || null,
             startMinute:
               Number(v.startsAt.slice(11, 13)) * 60 +
               Number(v.startsAt.slice(14, 16)),
@@ -1051,6 +1058,8 @@ export function TimeForm({
                     : [{ value: "never", label: "Doesn’t repeat" }]),
                   { value: "daily", label: "Daily" },
                   { value: "weekly", label: "Weekly" },
+                  { value: "monthly", label: "Monthly" },
+                  { value: "yearly", label: "Yearly" },
                   { value: "custom", label: "Custom" },
                 ]}
                 onChange={(value) => {
@@ -1082,6 +1091,8 @@ export function TimeForm({
                   <option value="never">Never</option>
                   <option value="daily">Daily</option>
                   <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="yearly">Yearly</option>
                   <option value="custom">Custom</option>
                 </Field>
               </>
@@ -1097,12 +1108,16 @@ export function TimeForm({
                         options={[
                           { value: "daily", label: "Days" },
                           { value: "weekly", label: "Weeks" },
+                          { value: "monthly", label: "Months" },
+                          { value: "yearly", label: "Years" },
                         ]}
                       />
                     ) : (
                       <Field name="repeatFrequency" label="Repeat by">
                         <option value="daily">Days</option>
                         <option value="weekly">Weeks</option>
+                        <option value="monthly">Months</option>
+                        <option value="yearly">Years</option>
                       </Field>
                     )}
                     <Field
@@ -1170,13 +1185,32 @@ export function TimeForm({
                     name="repeatUntil"
                     label="Repeat through"
                     type="date"
-                    required
                   />
+                )}
+                {repeatUntil ? (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() =>
+                      form.setValue("repeatUntil", "", { shouldDirty: true })
+                    }
+                  >
+                    Remove end date
+                  </button>
+                ) : (
+                  <span>No end date</span>
                 )}
                 {!series && seriesPreview && (
                   <div className="calendar-repeat-preview">
                     <strong>
-                      {seriesPreview.occurrences.length} plans will be added
+                      {seriesPreview.occurrences.length} plans{" "}
+                      {repeatUntil &&
+                      daysBetween(
+                        allDay ? allDayDate : start.slice(0, 10),
+                        repeatUntil,
+                      ) < 366
+                        ? "will be added"
+                        : "in the first year"}
                     </strong>
                     {seriesPreview.skippedDates.length > 0 && (
                       <p>

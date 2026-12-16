@@ -1,4 +1,4 @@
-import { foodView as view } from "./helpers/food-navigation";
+import { foodView as view, openCustomFood } from "./helpers/food-navigation";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
@@ -398,48 +398,44 @@ test("definition, preparation, copied-entry and weight changes recover once with
     page
       .locator(".food-library-grid article")
       .filter({ has: page.getByRole("heading", { name, exact: true }) });
-  await view(page, "Foods");
-  await page
-    .getByRole("button", { name: "Edit food Recovery rice", exact: true })
-    .click();
-  await dialog(page).getByLabel("Calories (kcal)", { exact: true }).fill("200");
+  const rice = await openCustomFood(page, "Recovery rice");
+  await rice.getByRole("link", { name: "Edit food", exact: true }).click();
+  const foodEditor = page.getByRole("region", {
+    name: "Edit food",
+    exact: true,
+  });
+  await foodEditor.getByLabel("Calories (kcal)", { exact: true }).fill("200");
   await recover(() =>
-    dialog(page)
-      .getByRole("button", { name: "Save food", exact: true })
-      .click(),
+    foodEditor.getByRole("button", { name: "Save food", exact: true }).click(),
   );
   expect(
     (await (await page.request.get(`/api/v1/foods/${food.id}`)).json())
       .calories,
   ).toBe(200);
-  await view(page, "Foods");
+  await expect(page).toHaveURL(/\/food\?.*view=foods/);
+  await openCustomFood(page, "Recovery rice");
+  const favourite = rice.getByRole("button", {
+    name: "Favourite",
+    exact: true,
+  });
+  await recover(() => favourite.click());
+  await expect(page).toHaveURL(/\/food\?.*view=foods/);
+  await openCustomFood(page, "Recovery rice");
+  await expect(favourite).toHaveAttribute("aria-pressed", "true");
   await recover(() =>
-    page
-      .getByRole("button", { name: "Favourite Recovery rice", exact: true })
-      .click(),
+    rice.getByRole("button", { name: "Archive", exact: true }).click(),
   );
-  await view(page, "Foods");
-  await expect(
-    page.getByRole("button", { name: "Favourite Recovery rice", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/\/food\?.*view=foods/);
+  await openCustomFood(page, "Recovery rice", true);
   await recover(() =>
-    page
-      .getByRole("button", { name: "Archive food Recovery rice", exact: true })
-      .click(),
+    rice.getByRole("button", { name: "Restore", exact: true }).click(),
   );
-  await view(page, "Foods");
-  await page
-    .getByRole("button", { name: "Archived foods", exact: true })
-    .click();
-  await recover(() =>
-    page
-      .getByRole("button", { name: "Restore food Recovery rice", exact: true })
-      .click(),
-  );
+  await expect(page).toHaveURL(/\/food\?.*view=foods/);
   await view(page, "Meals");
   await card("Recovery pot")
-    .getByRole("button", { name: "Edit", exact: true })
+    .getByRole("link", { name: "Recovery pot", exact: true })
     .click();
+  await page.getByRole("link", { name: "Edit meal", exact: true }).click();
   const edit = page.getByRole("region", { name: "Edit meal", exact: true });
   await edit.getByLabel("Makes (portions)", { exact: true }).fill("4");
   await recover(() =>
@@ -449,6 +445,7 @@ test("definition, preparation, copied-entry and weight changes recover once with
     (await (await page.request.get(`/api/v1/foods/${recipe.id}`)).json())
       .yieldServings,
   ).toBe(4);
+  await expect(page).toHaveURL(/\/food\?.*view=meals/);
   await view(page, "Today");
   await page.getByRole("button", { name: "Copy entry", exact: true }).click();
   await dialog(page)
@@ -475,6 +472,7 @@ test("definition, preparation, copied-entry and weight changes recover once with
     (await (await page.request.get("/api/v1/food-entries")).json()).items,
   ).toHaveLength(1);
   await page.goto("/food?view=day&date=2026-10-23");
+  await page.getByText("Measurements and trend", { exact: true }).click();
   await page
     .locator(".food-weight")
     .getByRole("button", { name: "Edit", exact: true })
@@ -488,6 +486,7 @@ test("definition, preparation, copied-entry and weight changes recover once with
   await expect(page.locator(".food-weight .measurement-total")).toContainText(
     "76 kg",
   );
+  await page.getByText("Measurements and trend", { exact: true }).click();
   await recover(async () => {
     await page
       .locator(".food-weight")

@@ -251,10 +251,12 @@ test("choose and reorder live exercises, confirm targets, adjust results and rec
 
   await cards.last().scrollIntoViewIfNeeded();
   const statusBounds = await page.locator(".fitness-live-status").boundingBox();
-  expect(statusBounds!.y).toBeGreaterThanOrEqual(
-    testInfo.project.name === "phone" ? 64 : 0,
-  );
-  expect(statusBounds!.y).toBeLessThan(100);
+  const navBounds = await page
+    .getByRole("navigation", { name: "Fitness views" })
+    .boundingBox();
+  const navBottom = navBounds!.y + navBounds!.height;
+  expect(statusBounds!.y).toBeGreaterThanOrEqual(navBottom - 1);
+  expect(statusBounds!.y).toBeLessThanOrEqual(navBottom + 24);
   await page.screenshot({ path: testInfo.outputPath("live-rest-pinned.png") });
   // Moving a live exercise keeps its active set and saved results attached.
   const reorder = benchCard.getByRole("button", { name: /Reorder exercise/ });
@@ -374,14 +376,18 @@ test("choose and reorder live exercises, confirm targets, adjust results and rec
   const nextBounds = await benchCard
     .getByRole("button", { name: "Next exercise: Cable row", exact: true })
     .boundingBox();
-  const chooseBounds = await chooseTrigger.boundingBox();
+  const closeTrigger =
+    testInfo.project.name === "phone"
+      ? benchCard.getByRole("button", { name: "Close exercise choices" })
+      : chooseTrigger;
+  const chooseBounds = await closeTrigger.boundingBox();
   if (testInfo.project.name === "phone")
     expect(nextBounds!.y).toBeGreaterThan(chooseBounds!.y);
   else {
     expect(nextBounds!.x).toBeGreaterThan(chooseBounds!.x);
     expect(nextBounds!.y).toBeCloseTo(chooseBounds!.y, 0);
   }
-  await chooseTrigger.click();
+  await closeTrigger.click();
   await expect(choices).toHaveCount(0);
   await expect(chooseTrigger).toHaveAttribute("aria-expanded", "false");
   await chooseTrigger.click();

@@ -18,7 +18,7 @@ export async function foodView(page: Page, name: string) {
     exact: true,
   });
   if (["Foods", "Foods & drinks"].includes(name)) {
-    await nav.getByRole("link", { name: "Today", exact: true }).click();
+    await nav.getByRole("link", { name: "Diary", exact: true }).click();
     await page.getByRole("button", { name: "Log food", exact: true }).click();
     await expect(
       page.getByRole("searchbox", { name: "Find food or meals", exact: true }),
@@ -53,8 +53,29 @@ export async function foodView(page: Page, name: string) {
   } else
     await nav
       .getByRole("link", {
-        name: name === "Daily log" ? "Today" : name,
+        name: ["Daily log", "Today"].includes(name) ? "Diary" : name,
         exact: true,
       })
       .click();
+}
+
+export async function openCustomFood(
+  page: Page,
+  name: string,
+  archived = false,
+) {
+  await page
+    .getByRole("navigation", { name: "Food navigation" })
+    .getByRole("link", { name: "Foods", exact: true })
+    .click();
+  await page.getByLabel("Food source", { exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "My foods", exact: true })
+    .click();
+  await page.getByLabel("Search foods", { exact: true }).fill(name);
+  const filter = page.getByRole("button", { name: "Archived", exact: true });
+  if (((await filter.getAttribute("aria-pressed")) === "true") !== archived)
+    await filter.click();
+  await page.getByRole("link", { name, exact: true }).click();
+  return page.getByRole("region", { name: "Food details", exact: true });
 }

@@ -28,7 +28,7 @@ test("exercise details have a dedicated route and restore library context", asyn
     muscles: ["Legs"],
     notes: "First step.\nSecond step.",
   });
-  await page.goto("/fitness");
+  await page.goto("/fitness/exercises");
   const search = page.getByRole("searchbox", {
     name: "Find an exercise",
     exact: true,
@@ -74,7 +74,7 @@ test("exercise details have a dedicated route and restore library context", asyn
     fullPage: true,
   });
   await page
-    .getByRole("button", { name: "Back to Fitness", exact: true })
+    .getByRole("button", { name: "Back to Exercises", exact: true })
     .click();
   await expect(search).toHaveValue("Squat");
   await expect(squat).toBeFocused();

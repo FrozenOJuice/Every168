@@ -35,6 +35,7 @@ export function planningService(
       context: TransactionContext,
     ) => Promise<void>;
   },
+  loadSeriesRange?: (u: string, from: string, to: string) => Promise<void>,
 ) {
   async function category(
     u: string,
@@ -60,6 +61,7 @@ export function planningService(
     async getWeek(u: string, date: string) {
       const prefs = await identity.getPreferences(u);
       const range = weekRange(date, prefs.timezone, prefs.weekStartsOn);
+      await loadSeriesRange?.(u, range.days[0]!.date, range.days[6]!.date);
       const [{ blocks, entries }, cats] = await Promise.all([
         repo.weekRecords(u, range.startsAt, range.endsAt),
         categories.list(u),

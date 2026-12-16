@@ -84,3 +84,15 @@ it("keeps authentication separate from domain write receipts", async () => {
     new Headers(fetch.mock.calls[0]![1]!.headers).has("Idempotency-Key"),
   ).toBe(false);
 });
+
+it("accepts an unlinked grocery block but rejects an empty response", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(null))
+    .mockResolvedValueOnce(new Response(""));
+  const client = createClient({ fetch });
+  await expect(client.getGroceryTripForBlock("block")).resolves.toBeNull();
+  await expect(client.getGroceryTripForBlock("block")).rejects.toMatchObject({
+    code: "INCOMPLETE_RESPONSE",
+  });
+});

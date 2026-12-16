@@ -15,8 +15,10 @@ export function FoodCatalogue({
   search,
   onChoose,
   compact = false,
+  emptyMessage = "No catalogue foods match your search.",
   selectionLabel = "Add",
 }: {
+  emptyMessage?: string | null;
   compact?: boolean;
   selectionLabel?: string;
   search: string;
@@ -63,8 +65,8 @@ export function FoodCatalogue({
                 {q.data?.pages[0]?.total ?? 0} catalogue matches
               </p>
             )}
-            {!q.error && q.data?.pages[0]?.total === 0 && (
-              <Empty>No catalogue foods match your search.</Empty>
+            {emptyMessage && !q.error && q.data?.pages[0]?.total === 0 && (
+              <Empty>{emptyMessage}</Empty>
             )}
             <ul className="food-picker">
               {q.data?.pages

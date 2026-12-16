@@ -160,7 +160,7 @@ test("Fitness and Food navigation stays usable while scrolling on desktop and na
         page.getByRole("heading", { name: "History", exact: true }),
       ).toBeVisible();
       await expect(
-        nav.getByRole("link", { name: "Today", exact: true }),
+        nav.getByRole("link", { name: "History", exact: true }),
       ).toHaveAttribute("aria-current", "page");
     } else {
       await nav.getByRole("link", { name: "History", exact: true }).click();

@@ -25,7 +25,7 @@ import {
   expandPlannedSeries,
 } from "@168hours/domain-utils";
 import { Field, Form, Submit, useZodForm } from "@/components/ui/form";
-import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
+import { ErrorState, Loading } from "@/components/ui/feedback";
 import { useConfirm } from "@/components/ui/confirmation-provider";
 import { CalendarSourcePicker } from "@/features/workspace/calendar-source-picker";
 import type { CalendarSchedulerProps } from "@/features/workspace/calendar-scheduling";
@@ -424,12 +424,25 @@ export function CalendarMealScheduler(props: CalendarSchedulerProps) {
   return <MealScheduler {...props} />;
 }
 
+export function usePlannedMeals(date: string, enabled: boolean) {
+  const api = useMeasurementApi();
+  const {
+    preferences: { timezone },
+  } = useMe();
+  return useQuery({
+    queryKey: ["food", "plans", date, timezone],
+    enabled,
+    queryFn: () => api.getMealPlans(date),
+  });
+}
 export function PlannedMeals({
+  q,
   date,
   onSchedule,
   onSaved,
 }: {
   date: string;
+  q: ReturnType<typeof usePlannedMeals>;
   onSchedule: () => void;
   onSaved: (date: string) => void;
 }) {
@@ -446,19 +459,81 @@ export function PlannedMeals({
     logging: boolean;
     copy?: boolean;
   } | null>(null);
-  const q = useQuery({
-    queryKey: ["food", "plans", date, timezone],
-    queryFn: () => api.getMealPlans(date),
-  });
   const remove = useCommand({
     mutationFn: (p: MealPlan, key: string) =>
       api.removeMealPlan(p.id, p.version, key),
     onSuccess: () => invalidateFood(cache),
   });
+  const plans = q.data ?? [];
+  const now = new Date();
+  const highlight =
+    (date === localDate(now, timezone)
+      ? plans.find((plan) => Date.parse(plan.scheduledAt) >= now.getTime())
+      : undefined) ?? plans[0];
+  const remaining = plans.filter((plan) => plan.id !== highlight?.id);
+  const renderPlan = (plan: MealPlan) => (
+    <li key={plan.id}>
+      <div className="row between">
+        <div>
+          <h3>{plan.name}</h3>
+          <p className="muted">
+            {formatTime(plan.scheduledAt, timezone, false, timeFormat)} ·{" "}
+            {plan.quantity} {plan.quantity === 1 ? "portion" : "portions"}
+          </p>
+        </div>
+      </div>
+      <div className="row wrap">
+        <button
+          className="button primary"
+          disabled={pending || remove.isPending}
+          onClick={() => setEditing({ plan, logging: true })}
+        >
+          Log as eaten
+        </button>
+        <details className="diary-plan-actions">
+          <summary className="button">More actions</summary>
+          <div className="row wrap">
+            <button
+              className="button"
+              disabled={pending || remove.isPending}
+              onClick={() => setEditing({ plan, logging: false })}
+            >
+              Reschedule
+            </button>
+            <button
+              className="button"
+              disabled={pending || remove.isPending}
+              onClick={() => setEditing({ plan, logging: false, copy: true })}
+            >
+              Copy meal
+            </button>
+            <button
+              className="button"
+              disabled={pending || remove.isPending}
+              onClick={async () => {
+                if (plan.seriesId) {
+                  setRemoving(plan);
+                  return;
+                }
+                if (
+                  await confirm(
+                    "Remove this meal from your schedule? Your saved meal stays.",
+                  )
+                )
+                  remove.mutate(plan);
+              }}
+            >
+              Remove plan
+            </button>
+          </div>
+        </details>
+      </div>
+    </li>
+  );
   return (
     <section className="form-stack" aria-label="Planned meals">
       <div className="food-log-heading">
-        <h2>Planned meals</h2>
+        <h2>{plans.length ? "Planned meals" : "Meal plan"}</h2>
         <button className="button" disabled={pending} onClick={onSchedule}>
           Schedule meal
         </button>
@@ -471,68 +546,18 @@ export function PlannedMeals({
         <Loading />
       ) : q.error && !q.data ? (
         <ErrorState error={q.error} retry={() => void q.refetch()} />
-      ) : !q.data!.length ? (
-        <Empty>No meals scheduled for this day.</Empty>
-      ) : (
+      ) : !q.data!.length ? null : (
         <ul className="food-entry-list">
-          {q.data!.map((plan) => (
-            <li key={plan.id}>
-              <div className="row between">
-                <div>
-                  <h3>{plan.name}</h3>
-                  <p className="muted">
-                    {formatTime(plan.scheduledAt, timezone, false, timeFormat)}{" "}
-                    · {plan.quantity}{" "}
-                    {plan.quantity === 1 ? "portion" : "portions"}
-                  </p>
-                </div>
-              </div>
-              <div className="row wrap">
-                <button
-                  className="button primary"
-                  disabled={pending || remove.isPending}
-                  onClick={() => setEditing({ plan, logging: true })}
-                >
-                  Log as eaten
-                </button>
-                <button
-                  className="button"
-                  disabled={pending || remove.isPending}
-                  onClick={() => setEditing({ plan, logging: false })}
-                >
-                  Reschedule
-                </button>
-                <button
-                  className="button"
-                  disabled={pending || remove.isPending}
-                  onClick={() =>
-                    setEditing({ plan, logging: false, copy: true })
-                  }
-                >
-                  Copy meal
-                </button>
-                <button
-                  className="button"
-                  disabled={pending || remove.isPending}
-                  onClick={async () => {
-                    if (plan.seriesId) {
-                      setRemoving(plan);
-                      return;
-                    }
-                    if (
-                      await confirm(
-                        "Remove this meal from your schedule? Your saved meal stays.",
-                      )
-                    )
-                      remove.mutate(plan);
-                  }}
-                >
-                  Remove plan
-                </button>
-              </div>
-            </li>
-          ))}
+          {highlight && renderPlan(highlight)}
         </ul>
+      )}
+      {remaining.length > 0 && (
+        <details>
+          <summary className="text-button">
+            Other planned meals ({remaining.length})
+          </summary>
+          <ul className="food-entry-list">{remaining.map(renderPlan)}</ul>
+        </details>
       )}
       {removing && (
         <RemoveMealPlan plan={removing} onClose={() => setRemoving(null)} />

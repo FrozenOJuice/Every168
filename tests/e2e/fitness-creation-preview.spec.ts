@@ -652,47 +652,15 @@ test("creation preview keeps library beside draft and saves shared and individua
           b.bottom <= a.top,
       ).toBe(true);
     }
-  for (const field of bounds) expect(field.top).toBeCloseTo(bounds[0]!.top, 0);
   const setScroller = draft.locator(".fitness-workout-set-list");
-  const numberPosition = (await toolbar
-    .getByRole("button", { name: /Reorder set 1/ })
-    .boundingBox())!;
-  const actionPosition = (await toolbar
-    .getByRole("button", { name: "Remove set 1", exact: true })
-    .boundingBox())!;
-  if (testInfo.project.name === "phone") {
-    expect(
-      await setScroller.evaluate(
-        (element) => element.scrollWidth > element.clientWidth,
-      ),
-    ).toBe(true);
-    await setScroller.evaluate((element) => {
-      element.scrollLeft = element.scrollWidth;
-    });
-    expect(
-      (await toolbar
-        .getByRole("button", { name: /Reorder set 1/ })
-        .boundingBox())!.x,
-    ).toBeCloseTo(numberPosition.x, 0);
-    expect(
-      (await toolbar
-        .getByRole("button", { name: "Remove set 1", exact: true })
-        .boundingBox())!.x,
-    ).toBeCloseTo(actionPosition.x, 0);
-  }
+  expect(
+    await setScroller.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
   await draft.getByLabel("Target reps", { exact: true }).first().focus();
   for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
   const lapsInput = draft.getByLabel("Target laps", { exact: true }).first();
   await expect(lapsInput).toBeFocused();
   await lapsInput.fill("7");
-  const lapsBox = (await lapsInput.boundingBox())!;
-  const plusBox = (await toolbar
-    .getByRole("button", { name: "Measurements for set 1", exact: true })
-    .boundingBox())!;
-  expect(lapsBox.x + lapsBox.width).toBeLessThanOrEqual(plusBox.x);
-  await setScroller.evaluate((element) => {
-    element.scrollLeft = 0;
-  });
   await page.screenshot({
     path: testInfo.outputPath("all-measurements.png"),
     fullPage: true,

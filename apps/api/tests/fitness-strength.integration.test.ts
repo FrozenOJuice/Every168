@@ -1159,6 +1159,13 @@ it("lists owner-scoped session exercise and confirmed-set counts, reflecting cor
       completedSetCount: 1,
     }),
   ]);
+  const summary = (
+    await a.get("strength-workouts?status=completed").expect(200)
+  ).body.items[0];
+  expect(summary).not.toHaveProperty("startingSetup");
+  expect(
+    (await a.get(`strength-workouts/${workout.id}`).expect(200)).body,
+  ).toHaveProperty("startingSetup");
   expect(
     (await b.get("strength-workouts?status=completed").expect(200)).body.items,
   ).toEqual([]);
@@ -1279,4 +1286,220 @@ it("projects finished scheduled workouts across weeks without changing planned t
     .expect(200);
   expect((await links()).body.completedBlockIds).toEqual([]);
   await a.get(`time-blocks/${schedule.timeBlockId}`).expect(200);
+});
+
+it("applies only matching program targets to selected saved workouts atomically", async () => {
+  const a = client((await signUp()).cookie);
+  const b = client((await signUp()).cookie);
+  const movement = (await a.write("post", "exercises", { name: "Bench" })).body;
+  const input = (title: string, count: number, reps: number, kg: number) => ({
+    title,
+    exercises: [
+      {
+        exerciseId: movement.id,
+        sets: Array.from({ length: count }, () => ({
+          targetWeightKg: kg,
+          targetReps: reps,
+        })),
+      },
+    ],
+  });
+  const create = async (title: string, n: number, kg: number) =>
+    strengthPlanSchema.parse(
+      (
+        await a
+          .write("post", "strength-plans", input(title, n, 10, kg))
+          .expect(201)
+      ).body,
+    );
+  const source = await create("Upper A", 3, 60),
+    peer = await create("Upper B", 4, 60),
+    variant = await create("Heavy", 3, 80),
+    outside = await create("Outside", 3, 60);
+  await a
+    .write("post", "training-programs", {
+      title: "Rotation",
+      startDate: "2026-12-01",
+      steps: [source, peer, variant, peer].map((p) => ({ workoutId: p.id })),
+    })
+    .expect(201);
+  const updated = input("Upper A", 5, 12, 65);
+  const path = `strength-plans/${source.id}/program-targets`;
+  const preview = (
+    await a.write("post", path + "/preview", updated).expect(200)
+  ).body;
+  expect(preview).toHaveLength(2);
+  expect(preview).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: peer.id,
+        changes: [
+          expect.objectContaining({ field: "targetReps" }),
+          expect.objectContaining({ field: "targetWeightKg" }),
+        ],
+      }),
+      expect.objectContaining({
+        id: variant.id,
+        changes: [
+          expect.objectContaining({ field: "targetReps" }),
+          expect.objectContaining({ field: "sets" }),
+        ],
+      }),
+    ]),
+  );
+  const peers = [peer, variant].map(({ id, version }) => ({ id, version }));
+  await b.write("post", path + "/preview", updated).expect(404);
+  await a
+    .write("put", path, {
+      workout: updated,
+      peers: [{ id: outside.id, version: outside.version }],
+    })
+    .expect(409);
+  await a
+    .write("put", path, {
+      workout: updated,
+      peers: [peers[0], { id: variant.id, version: 9 }],
+    })
+    .expect(409);
+  expect((await a.get("strength-plans/" + peer.id)).body.version).toBe(
+    peer.version,
+  );
+  const key = randomUUID();
+  for (let i = 0; i < 2; i++)
+    await a
+      .write("put", path, { workout: updated, peers }, source.version, key)
+      .expect(200);
+  for (const [plan, count, reps, kg] of [
+    [peer, 4, 12, 65],
+    [variant, 5, 12, 80],
+    [outside, 3, 10, 60],
+  ] as const) {
+    const actual = strengthPlanSchema.parse(
+      (await a.get("strength-plans/" + plan.id)).body,
+    );
+    expect(actual.exercises[0]!.sets).toHaveLength(count);
+    expect(
+      actual.exercises[0]!.sets.every(
+        (s) => s.targetReps === reps && s.targetWeightKg === kg,
+      ),
+    ).toBe(true);
+  }
+  const savedPeer = strengthPlanSchema.parse(
+    (await a.get("strength-plans/" + peer.id)).body,
+  );
+  const session = workoutSchema.parse(
+    (
+      await a
+        .write(
+          "post",
+          `strength-plans/${peer.id}/begin`,
+          { startedAt: new Date().toISOString() },
+          savedPeer.version,
+        )
+        .expect(201)
+    ).body,
+  );
+  expect(session.exercises[0]!.sets[0]!.targetWeightKg).toBe(65);
+  await a
+    .write(
+      "put",
+      "strength-plans/" + peer.id,
+      input("Upper B", 4, 15, 65),
+      savedPeer.version,
+    )
+    .expect(200);
+  expect(
+    (await a.get("strength-plans/" + source.id)).body.exercises[0].sets[0]
+      .targetReps,
+  ).toBe(12);
+  expect(
+    (await a.get("strength-workouts/" + session.id)).body.exercises[0].sets[0]
+      .targetReps,
+  ).toBe(12);
+});
+
+it("keeps exercise and set notes in history and surfaces only opted-in notes in later workouts", async () => {
+  const a = client((await signUp()).cookie),
+    b = client((await signUp()).cookie);
+  const exercise = (
+    await a.write("post", "exercises", { name: "Bench" }).expect(201)
+  ).body;
+  const startedAt = "2026-12-01T13:00:00Z";
+  const started = (
+    await a
+      .write("post", "strength-workouts", { title: "Upper A", startedAt })
+      .expect(201)
+  ).body;
+  const path = "strength-workouts/" + started.id;
+  const saved = workoutSchema.parse(
+    (
+      await a
+        .write(
+          "put",
+          path,
+          {
+            title: "Upper A",
+            startedAt,
+            endedAt: "2026-12-01T14:00:00Z",
+            exercises: [
+              {
+                exerciseId: exercise.id,
+                liveNote: "Slow down",
+                showNextTime: true,
+                sets: [
+                  { reps: 10, liveNote: "Felt easy" },
+                  { reps: 10, liveNote: "Try more weight", showNextTime: true },
+                ],
+              },
+            ],
+          },
+          started.version,
+        )
+        .expect(200)
+    ).body,
+  );
+  const next = (
+    await a
+      .write("post", "strength-workouts", {
+        title: "Upper B",
+        startedAt: "2026-12-02T13:00:00Z",
+      })
+      .expect(201)
+  ).body;
+  const cues = `strength-workouts/${next.id}/cues?exerciseId=${exercise.id}`;
+  await b.get(cues).expect(404);
+  expect(
+    (await a.get(path + "/cues?exerciseId=" + exercise.id).expect(200)).body,
+  ).toEqual([]);
+  const active = (await a.get(cues).expect(200)).body;
+  expect(active).toEqual([
+    expect.objectContaining({
+      note: "Slow down",
+      kind: "exercise",
+      title: "Upper A",
+    }),
+    expect.objectContaining({
+      note: "Try more weight",
+      kind: "set",
+      setNumber: 2,
+    }),
+  ]);
+  const dismiss = { subjectId: active[1].subjectId, kind: "set" };
+  await b
+    .write("post", path + "/cues/dismiss", dismiss, saved.version)
+    .expect(404);
+  await a
+    .write("post", path + "/cues/dismiss", dismiss, saved.version)
+    .expect(200);
+  expect((await a.get(cues)).body).toHaveLength(1);
+  const history = workoutSchema.parse((await a.get(path)).body);
+  expect(history.exercises[0]!.sets[1]).toMatchObject({
+    liveNote: "Try more weight",
+    showNextTime: false,
+  });
+  const report = (
+    await a.get("fitness-progress/exercises/" + exercise.id).expect(200)
+  ).body;
+  expect(report.sessions.items[0].exerciseNotes).toContain("Slow down");
+  expect(report.sessions.items[0].sets[0].liveNote).toBe("Felt easy");
 });

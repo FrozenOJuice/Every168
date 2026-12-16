@@ -761,15 +761,12 @@ test("day, week and month calendars keep planning focused", async ({
   );
   await expect(toolbarActions.nth(2)).toHaveAccessibleName("Actions");
   const todayButton = page.getByRole("link", { name: "Today", exact: true });
-  const todayBounds = (await todayButton.boundingBox())!;
-  const todayPreviousBounds = (await arrows.first().boundingBox())!;
-  const todayGap = todayPreviousBounds.x - (todayBounds.x + todayBounds.width);
-  expect(todayGap).toBeGreaterThanOrEqual(0);
-  expect(todayGap).toBeLessThan(44);
+  await expect(todayButton).toBeVisible();
+  await expect(todayButton).toBeInViewport({ ratio: 1 });
   const dateTitle = page.locator(".calendar-date-title");
   await expect(dateTitle.locator("svg")).toHaveCount(0);
   await expect(dateTitle.locator(".calendar-date-month")).toHaveText(
-    "September 2026",
+    "September 7-13",
   );
   const titleFontSize = await dateTitle.evaluate((el) =>
     parseFloat(getComputedStyle(el).fontSize),

@@ -96,7 +96,7 @@ test("workout previews stay compact and new workouts reset filters while the cur
   await expect(
     page.getByRole("heading", { name: "Exercise library", exact: true }),
   ).toBeVisible();
-  await nav.getByRole("link", { name: "Training", exact: true }).click();
+  await nav.getByRole("link", { name: "Workouts", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "My workouts", exact: true }),
   ).toBeVisible();

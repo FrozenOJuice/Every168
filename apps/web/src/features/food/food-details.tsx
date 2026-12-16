@@ -1,6 +1,7 @@
 "use client";
 import { NutritionFacts } from "./nutrition-facts";
 import { FoodMeasureValue } from "./food-measure-value";
+import { useFoodMeasureConversion } from "./use-food-measure";
 import { foodMeasureGrams } from "@168hours/domain-utils";
 import { useState } from "react";
 import Link from "next/link";
@@ -42,6 +43,7 @@ export function FoodDetails({
   const pending = useFoodWritePending();
   const action = useFoodActions();
   const locked = pending || action.isPending;
+  const changeFoodMeasure = useFoodMeasureConversion();
   const [quantity, setQuantity] = useState<string>();
   const [portionId, setPortionId] = useState("g");
   const [adding, setAdding] = useState(false);
@@ -176,11 +178,13 @@ export function FoodDetails({
                     onChange={(value) => {
                       if (value === portionId) return;
                       setPortionId(value);
-                      setQuantity(
-                        value === "g" || value.startsWith("measure:ml:")
-                          ? "100"
-                          : "1",
+                      const converted = changeFoodMeasure(
+                        selection.food,
+                        Number(entered),
+                        portionId,
+                        value,
                       );
+                      setQuantity(converted?.toString() ?? "");
                     }}
                     options={selection.food.measures.map((p) => ({
                       value: p.id,

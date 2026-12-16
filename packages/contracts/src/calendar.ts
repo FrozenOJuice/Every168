@@ -55,14 +55,14 @@ export const seriesInput = z
     dateSpan: z.number().int().min(1).max(31).default(1),
     timezone: preferencesInput.shape.timezone,
     startDate: dateSchema,
-    untilDate: dateSchema,
+    untilDate: dateSchema.nullable(),
     startMinute: z.number().int().min(0).max(1439),
     durationMinutes: z
       .number()
       .int()
       .min(1)
       .max(31 * 1440),
-    frequency: z.enum(["daily", "weekly"]),
+    frequency: z.enum(["daily", "weekly", "monthly", "yearly"]),
     interval: z.number().int().min(1).max(52),
     weekdays: z
       .array(z.number().int().min(0).max(6))
@@ -71,15 +71,10 @@ export const seriesInput = z
       .refine((v) => new Set(v).size === v.length),
   })
   .strict()
-  .refine(
-    (v) =>
-      v.untilDate >= v.startDate &&
-      Date.parse(v.untilDate) - Date.parse(v.startDate) < 366 * 86400000,
-    {
-      path: ["untilDate"],
-      message: "Choose an end date within one year of the first day.",
-    },
-  );
+  .refine((v) => v.untilDate === null || v.untilDate >= v.startDate, {
+    path: ["untilDate"],
+    message: "Choose an end date on or after the first day.",
+  });
 export const seriesSchema = recordSchema.extend({
   ...seriesInput.shape,
   excludedDates: z.array(dateSchema),
@@ -138,15 +133,10 @@ export const seriesUndoInput = z
     undoId: idSchema,
     items: z
       .array(z.object({ id: idSchema, version: z.number().int().positive() }))
-      .max(732)
       .default([]),
-    blocks: z
-      .array(
-        z
-          .object({ id: idSchema, version: z.number().int().positive() })
-          .strict(),
-      )
-      .max(732),
+    blocks: z.array(
+      z.object({ id: idSchema, version: z.number().int().positive() }).strict(),
+    ),
   })
   .strict()
   .refine(

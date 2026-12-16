@@ -136,6 +136,9 @@ test("custom quantities stay in native units through logging, corrections, copie
   await quick
     .getByLabel("Food name", { exact: true })
     .fill("Quick native food");
+  await quick
+    .getByRole("button", { name: "Enter nutrition from a label" })
+    .click();
   await quick.getByLabel("Nutrition measure", { exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Grams", exact: true }).click();
   await quick.getByLabel("Nutrition amount", { exact: true }).fill("100");

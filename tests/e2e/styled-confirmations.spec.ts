@@ -84,7 +84,7 @@ for (const fallback of [false, true]) {
       .fill("Unsaved result changes");
     const training = page
       .getByRole("navigation", { name: "Fitness views" })
-      .getByRole("link", { name: "Training", exact: true });
+      .getByRole("link", { name: "Workouts", exact: true });
     const confirmation = page.getByRole("dialog", {
       name: "Discard changes?",
       exact: true,

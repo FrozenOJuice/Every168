@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { emptySet, type ExerciseDraft } from "./strength-draft";
 import {
   removedResults,
+  removalSummary,
   applyRemoval,
   restoreRemoval,
 } from "./session-removals";
@@ -60,4 +61,11 @@ it("removes reviewed occurrences and restores new identities without replacing l
   const whole = restoreRemoval([], [old], [])!;
   expect(whole[0]!.id).toBeUndefined();
   expect(whole[0]!.sets.every((s) => s.id === undefined)).toBe(true);
+});
+
+it("protects exercise and set notes written before a result", () => {
+  const set = { ...emptySet(), liveNote: "Felt easy" };
+  const row = { ...exercise(), liveNote: "Slow down", sets: [set] };
+  expect(removalSummary([row], [])).toBe("2 notes");
+  expect(removalSummary([row], [{ ...row, sets: [] }])).toBe("1 note");
 });

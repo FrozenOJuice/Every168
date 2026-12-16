@@ -136,7 +136,7 @@ test("visibility actions give reversible feedback and pending actions protect na
   await request;
   await page
     .getByRole("navigation", { name: "Fitness views" })
-    .getByRole("link", { name: "Training", exact: true })
+    .getByRole("link", { name: "Workouts", exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp(`/exercises/${exercise.id}$`));
   await expect(

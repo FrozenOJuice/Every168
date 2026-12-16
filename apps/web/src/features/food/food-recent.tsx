@@ -46,7 +46,7 @@ export function FoodRecent({
           >
             <strong>{entry.nameSnapshot}</strong>
             <small>
-              {number(entry.quantity)} × {entry.servingAmountSnapshot}{" "}
+              {number(entry.quantity * entry.servingAmountSnapshot)}{" "}
               {entry.servingUnitSnapshot}
             </small>
           </button>

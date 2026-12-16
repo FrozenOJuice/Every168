@@ -104,12 +104,17 @@ export function WaterPanel({
           Water logged.
         </p>
       )}
-      {daily.data && !daily.error && (
-        <MeasurementList
-          kind="water"
-          entries={daily.data.entries}
-          onEdit={onEdit}
-        />
+      {daily.data && daily.data.entries.length > 0 && !daily.error && (
+        <details>
+          <summary className="text-button">
+            Water entries ({daily.data.entries.length})
+          </summary>
+          <MeasurementList
+            kind="water"
+            entries={daily.data.entries}
+            onEdit={onEdit}
+          />
+        </details>
       )}
     </section>
   );

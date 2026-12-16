@@ -324,6 +324,9 @@ export function WorkoutReview({
                 {exercise.notes && (
                   <p className="muted fitness-review-note">{exercise.notes}</p>
                 )}
+                {exercise.liveNote && (
+                  <p className="fitness-review-note">{exercise.liveNote}</p>
+                )}
                 <ol aria-label={`${exercise.name} recorded sets`}>
                   {exercise.sets.map((set, i) => (
                     <li
@@ -355,6 +358,11 @@ export function WorkoutReview({
                         <span className="muted text-small">
                           Planned: {plannedSet(exercise, set)}
                         </span>
+                        {set.liveNote && (
+                          <span className="fitness-review-note">
+                            {set.liveNote}
+                          </span>
+                        )}
                         {records.data?.records
                           .filter((record) => record.setId === set.id)
                           .filter(

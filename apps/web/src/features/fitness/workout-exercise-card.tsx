@@ -13,7 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import { WorkoutMeasurementsEditor } from "./workout-measurements-editor";
-import { useState, useId, type CSSProperties, type ReactNode } from "react";
+import { useState, useId, type ReactNode } from "react";
 import { NotesEditor } from "./notes-editor";
 import { useFitnessExercisePanel } from "./fitness-exercise-workspace";
 import { emptySet, nextPlannedSet, type ExerciseDraft } from "./strength-draft";
@@ -289,20 +289,6 @@ export function WorkoutExerciseCard({
                   {exercise.sets.map((set, index) => (
                     <div
                       {...rowProps(index)}
-                      style={
-                        {
-                          ...rowProps(index).style,
-                          "--fitness-measurement-grid": exerciseTrackingFields[
-                            set.measurementOverride ?? loggingType
-                          ]
-                            .map(() => `minmax(0, 1fr)`)
-                            .join(" "),
-                          "--fitness-measurement-min-columns":
-                            exerciseTrackingFields[
-                              set.measurementOverride ?? loggingType
-                            ].length,
-                        } as CSSProperties
-                      }
                       key={set.clientKey ?? set.id ?? index}
                       className={`fitness-workout-set ${rowProps(index).className ?? ""}`}
                       role="group"

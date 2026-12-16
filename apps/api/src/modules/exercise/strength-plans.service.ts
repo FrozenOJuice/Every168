@@ -1,4 +1,8 @@
-import { normalizeMeasurementOverride } from "@168hours/contracts";
+import { programTargetChanges } from "./program-targets.js";
+import {
+  type TargetPeerRevision,
+  normalizeMeasurementOverride,
+} from "@168hours/contracts";
 import {
   strengthPlanInput,
   strengthScheduleInput,
@@ -119,6 +123,66 @@ export function strengthPlansService(
           "Edit the session after starting a scheduled workout.",
         );
       return repo.update(u, id, await snapshot(u, input, tx), tx);
+    },
+    async previewProgramTargets(
+      u: string,
+      id: string,
+      input: StrengthPlanInput,
+    ) {
+      const old = found(await repo.get(u, id));
+      if (old.isDraft || input.isDraft || old.kind !== "workout") return [];
+      const ids = await repo.programWorkoutIds(u, id);
+      ids.delete(id);
+      const peers = await repo.reusableByIds(u, [...ids]);
+      return peers.flatMap((peer) => {
+        const { changes } = programTargetChanges(
+          old.exercises,
+          input.exercises,
+          peer.exercises,
+        );
+        return changes.length
+          ? [{ id: peer.id, version: peer.version, title: peer.title, changes }]
+          : [];
+      });
+    },
+    async applyProgramTargets(
+      u: string,
+      id: string,
+      input: StrengthPlanInput,
+      version: number,
+      peers: TargetPeerRevision[],
+      tx: TransactionContext,
+    ) {
+      const eligible = await repo.programWorkoutIds(u, id, tx);
+      const ids = new Set(peers.map((peer) => peer.id));
+      const stale = () =>
+        new AppError(
+          409,
+          "STALE_REVISION",
+          "The matching workouts changed. Review the targets again.",
+        );
+      if (
+        input.isDraft ||
+        ids.has(id) ||
+        ids.size !== peers.length ||
+        [...ids].some((peer) => !eligible.has(peer))
+      )
+        throw stale();
+      const rows = await repo.reusableByIds(u, [id, ...ids], tx);
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const old = assertRevision(byId.get(id), version);
+      const updated = await snapshot(u, input, tx);
+      for (const selected of peers) {
+        const peer = assertRevision(byId.get(selected.id), selected.version);
+        const { changes, exercises } = programTargetChanges(
+          old.exercises,
+          input.exercises,
+          peer.exercises,
+        );
+        if (!changes.length) throw stale();
+        await repo.update(u, peer.id, { exercises }, tx);
+      }
+      return repo.update(u, id, updated, tx);
     },
     async favourite(
       u: string,

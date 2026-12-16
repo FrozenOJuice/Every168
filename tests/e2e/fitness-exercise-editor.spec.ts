@@ -100,7 +100,7 @@ test("exercise creation validates, protects changes and adds directly to a worko
     favourite: true,
   });
   await page
-    .getByRole("button", { name: "Back to exercises", exact: true })
+    .getByRole("button", { name: "Back to Exercises", exact: true })
     .click();
   await library
     .getByRole("button", { name: "Create exercise", exact: true })
@@ -122,7 +122,7 @@ test("exercise creation validates, protects changes and adds directly to a worko
   ).toEqual([]);
   await page
     .getByRole("navigation", { name: "Fitness views" })
-    .getByRole("link", { name: "Training", exact: true })
+    .getByRole("link", { name: "Workouts", exact: true })
     .click();
   await page.getByRole("link", { name: "Create workout", exact: true }).click();
   const workout = page.getByRole("region", {

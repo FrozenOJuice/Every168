@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/features/identity/me";
 import { Empty, ErrorState, Loading } from "@/components/ui/feedback";
 import { CalendarDatePicker } from "@/features/planning/calendar-date-picker";
-import { formatDate, number } from "@/lib/format";
+import { formatWeekRange, number } from "@/lib/format";
 import { formatRestDuration } from "./rest-duration";
 import { historyHref } from "./workout-history-return";
 
@@ -82,11 +82,7 @@ function WeeklyTotals({ date }: { date?: string }) {
       </div>
     );
   const current = q.data.weeks.at(-1)!;
-  const weekEnd = addDays(q.data.weekStart, 6);
-  const sameYear = q.data.weekStart.slice(0, 4) === weekEnd.slice(0, 4);
-  const weekLabel = sameYear
-    ? `${formatDate(q.data.weekStart, { month: "short", day: "numeric" })} - ${q.data.weekStart.slice(0, 7) === weekEnd.slice(0, 7) ? Number(weekEnd.slice(8)) : formatDate(weekEnd, { month: "short", day: "numeric" })}, ${weekEnd.slice(0, 4)}`
-    : `${formatDate(q.data.weekStart, { dateStyle: "medium" })} - ${formatDate(weekEnd, { dateStyle: "medium" })}`;
+  const { title, accessibleTitle } = formatWeekRange(q.data.weekStart);
   const elapsed =
     current.durationSeconds < 60
       ? "<1m"
@@ -107,13 +103,13 @@ function WeeklyTotals({ date }: { date?: string }) {
             type="button"
             ref={anchor}
             className="button fitness-week-date"
-            aria-label="Choose week"
+            aria-label={`Choose week, ${accessibleTitle}`}
             aria-haspopup="dialog"
             aria-expanded={picker}
             onClick={() => setPicker(!picker)}
           >
             <CalendarDays size={18} aria-hidden="true" />
-            <span>{weekLabel}</span>
+            <span>{title}</span>
           </button>
           <button
             type="button"

@@ -1,6 +1,116 @@
 # Implementation status
 
-**Current objective (2026-11-09):** Remove the unnecessary task-menu divider above Duplicate task and stop for review. No commit, push or deployment.
+**Current objective (2026-12-10)** — Improve the Food diary and everyday logging flow.
+
+## Food diary and logging (2026-12-10)
+
+The Diary opens on the selected date with Log food, a compact five-nutrient summary, the next planned meal when available and a chronological log. Water entries and the weight trend expand on demand. Recents reuse the recorded portion and snapshot. Quick entry accepts a name and optional calories, with a separate label-entry option. Log and add another keeps the picker open on the saved entry’s local date. Catalogue measure changes retain the same edible weight through repeated conversions.
+
+The web typecheck, workspace lint, boundary and UI checks, and unit suite passed. Thirty focused desktop and phone browser cases passed for the diary, catalogue, history, navigation and meal scheduling. Six additional desktop and phone checks passed for food details, quick entry, measurements and archive/restore. Three further desktop checks passed for ingredient creation, historical meal nutrition after an edit and exact-write recovery after reload. The 39 focused browser cases include a 320px diary and a grams-to-ounces round trip.
+
+## Workouts header actions (2026-12-10)
+
+In a populated library, Start an empty workout now appears with Create workout under My workouts, ahead of search and the saved cards. The empty library keeps its single Start workout prompt. Four desktop and phone browser checks passed for starting from both library states and resuming an active session. The saved-library header actions were visible at 320px without horizontal overflow. Web typechecking, focused lint, UI standards and diff checks passed.
+
+## Workout editor and live session layout (2026-12-10)
+
+The shared workout editor header sits outside the scrolling form. Advanced set rows wrap selected measurements to fit the available pane and align the measurement and removal buttons with the first input. The live session combines the workout title and timer, with Back to Workouts above and workout notes below. Edit and Discard are beneath the exercise list. Set notes open inside their set and exercise notes follow the set list.
+
+Desktop and phone browser checks passed for five-field layout, scrolling under the editor heading, units, live navigation, rest, finishing, discard confirmation and note carryover. The long-workout creation case also passed on both. Web typechecking, workspace lint and diff checks passed. The wider creation-preview scenario stopped on both sizes at its existing basic rest-input height assertion (48px rendered, 44px maximum), before reaching its Advanced steps. The focused Advanced scenarios exercised those layouts independently.
+
+## Goal milestones and supporting work (2026-12-10)
+
+Goals show milestone counts and the next unchecked milestone. Goal completion is manual. Each goal can link to existing tasks and routines and show their current status or progress. Following a link opens the original item. Removing a link preserves the item, and deleting the item removes its links. Migration 0056 was applied to the local development database.
+
+Both Goals API integration tests and both desktop and 320px phone browser cases passed. Coverage includes private links, repeated linking, stale goal edits, source deletion, checklist feedback and opening linked items. Workspace lint, 256 unit tests, 12 architecture and UI checks, and the web, contracts and API client typechecks passed. The API typecheck still reports the three previously recorded inference errors in the Tasks integration test.
+
+## Desktop navigation order (2026-12-10)
+
+Sleep follows Food in the desktop sidebar, ahead of Tasks, Routines and Goals. The phone bar keeps direct access to Tasks. Desktop and phone release navigation browser checks both passed, including the More menu and viewport resizing.
+
+## Active workouts and program cards (2026-12-10)
+
+Workouts gives an active session a single Continue or Resume action and links to its program. When there are no active sessions, the shortcut compares available steps across all active programs. It chooses the earliest booking still underway or ahead, then the closest suggested date in the account timezone. Ties retain the newest program. Programs emphasizes program and workout names, shows paused and in-progress status, and preserves loaded cards during failed refresh or pagination with a retry for the failed operation.
+
+Verification passed for all 22 focused strength and program integration tests, 10 desktop and phone browser cases, 256 unit tests, 12 architecture and UI checks, workspace lint and the web, contracts and API client typechecks. Coverage included owner isolation, scheduling priority, pausing and resuming the same session, 320px navigation, and recovery after a failed second page. API typechecking still reports the three previously recorded Tasks test inference errors.
+
+## Fitness navigation (2026-12-10)
+
+Workouts is the default Fitness view. Programs sits immediately to its right and owns the program list, creation and management. Workouts shows one shortcut for the most recently created active program, with direct start or continue actions using the program step. Cancelling creation returns to Programs.
+
+Web typechecking, workspace lint, 256 unit tests and 12 architecture and UI checks passed. Desktop and phone browser checks covered program creation, cancellation, recovery, scheduling and program-session start and continuation. The first narrow-phone check found that History extended into Day. After tightening spacing, all four tabs and Day fit at 320px without horizontal scrolling. The final four lifecycle and shortcut browser cases passed after the layout adjustment and a date-independent picker fixture.
+
+## Training programs and live notes (2026-12-10)
+
+Training programs are available in Core Fitness. A saved workout editor can apply a weight, rep or set-count change to selected workouts that share a program, match the previous target and have an unambiguous, uniform exercise prescription. The preview names each workout and field. The API rechecks ownership, membership and revisions inside one transaction. Every workout remains independently editable and can start directly with its saved targets.
+
+Exercise and set notes use the live session’s autosave and draft recovery. Flagged notes appear with their source in later sessions of the same movement. Dismissing a cue preserves its note in workout history. Migration 0055 was applied to the local development database.
+
+Verification passed for 256 unit tests, 12 architecture and UI checks, workspace lint, and the web, contracts and API client typechecks. The strength, programs and release API suites passed 26 cases. A second strength and progress run passed 26 cases, including note history. Desktop and phone passed all four preview workflow checks and all eight Core workflow and release checks. The final desktop and phone runs also verified that both notes appear in the finished summary and only the flagged set note appears in Upper B. API typechecking still reports the three existing inference errors in the Tasks integration test.
+
+## Fitness audit fixes (2026-12-10)
+
+Training supports starting a session directly in the exercise editor, including on a new account. Paused sessions have a revision-checked, retryable Resume action that closes the open pause and preserves the exercises and results. A failed refresh or pagination request keeps loaded session cards visible.
+
+The phone exercise chooser expands below its controls and has a visible close action. The pinned timer uses a compact layout. Exercise history summaries respect the selected measurements across all sessions. Calendar and Fitness now share week-range formatting. Four cross-month ranges, including December 28-January 3, fit on one line at 320px with both arrows visible.
+
+The workout list selects its summary columns directly. The audit's eight-exercise, 32-set fixture returned 332 bytes of uncompressed list JSON, down from 8,432 bytes. The detail endpoint retains the starting setup.
+
+Verification passed for 253 unit tests, 12 architecture and UI checks, and 50 Fitness-related API integration cases. The 13 pause and strength cases also passed after the versioned resume command was added, including ownership, stale revisions, replay and preservation of individual sets. The 58-case desktop and phone browser run passed 57 cases and exposed a desktop toolbar overlap. After the offset fix, that live-workout case passed on both desktop and phone. Workspace lint, changed-code formatting, whitespace, and the web and shared package TypeScript checks passed. API TypeScript still reports the three previously recorded inference errors in the Tasks integration test.
+
+## Fitness audit (2026-12-10)
+
+Reviewed Training, the exercise library, workout creation and scheduling, live logging, recovery, corrections, records, History and preview training programs on develop. The scheduled workout journey through logging, pause, finish, correction and History passed on desktop and phone.
+
+The phone exercise menu and sticky rest panel can cover the menu trigger during a workout. Returning to Training after a failed refresh hid a previously loaded Continue workout link. A paused session also showed In progress on its Training card. The History week selector wrapped at 320px and exposed only “Choose week” as its accessible name. The exercise measurement selector affected Latest session and records while All sessions continued to show the original measurement summary.
+
+A new account must create and save a reusable workout before starting its first live session from Training. A direct start is a product opportunity. The list API also included the full starting setup in summary rows. For one eight-exercise, 32-set workout, that field accounted for 8,035 of 8,432 bytes of uncompressed JSON.
+
+Verification covered 80 passing web unit tests and 50 passing API integration tests. Of 46 selected Chromium browser cases, 35 passed and 11 failed. One failure reproduced the phone exercise-menu obstruction. The other ten came from five outdated assertions or request mocks, each failing on desktop and phone. The visible History search control aligned with the list on both sizes. Scans of Training, Exercises, History and the empty workout builder at 320px, 390px and 1366px found no horizontal page overflow or automated WCAG A/AA violations in the tested states.
+
+## Calendar search and editor fixes (2026-12-10)
+
+Search with From and Through dates loads matching deferred occurrences for the authenticated account before fetching results. Larger ranges continue through bounded date windows using Load more results. The plan editor hides the floating chat launcher while open. Grocery details accept a successful null lookup as an unlinked plan and offer a contextual retry for an actual lookup failure.
+
+Verification passed for 253 unit tests, 12 architecture and UI checks, the 16 existing Calendar integration cases, and a focused follow-up covering future timed plans and all-day pagination. Four desktop and 320px phone browser cases verified chat visibility, recurrence controls, ordinary plans and grocery-link recovery. Workspace lint, web TypeScript and whitespace checks passed. API TypeScript continues to report the three existing inference errors in the Tasks integration tests.
+
+## Week heading without the year (2026-12-10)
+
+Week displays the month and day range with a hyphen. The accessible label includes the year at both ends when a week crosses New Year’s. Four desktop and phone browser cases passed, covering November 16-22 and December 28-January 3. Web TypeScript and whitespace checks passed.
+
+## Calendar date selector width (2026-12-10)
+
+Calendar now uses the domain panel width and shares the date-and-arrow grid with each domain. Chrome verified the 350px desktop column and matching right edge across Fitness, Food, Tasks, Routines, Sleep, Goals and Calendar at five viewport widths from 1151px to 2560px. The 296px date row contained the full cross-year week label. Phone Week navigation, UI conventions and whitespace checks passed.
+
+## Calendar Today placement (2026-12-10)
+
+Week date ranges use a hyphen. Today appears with Calendar actions on desktop and beside date navigation on phones. Four desktop and phone browser checks and workspace lint passed.
+
+## Calendar date navigation consistency (2026-12-10)
+
+Removed the surrounding border from Calendar date navigation. Today is a separate outlined control, matching the domain Day panels, while the date and arrows retain the shared typography, picker and spacing. Week keeps full month names and wraps long ranges. Four desktop and phone Calendar browser checks passed, along with workspace lint, formatting and whitespace checks.
+
+## Calendar error feedback and date controls (2026-12-10)
+
+Replaced the two generic planning and activity error panels with one compact, accessible notice. It identifies the affected data, keeps cached results visible and retries failed reads. Grouped Today, the date picker and previous/next arrows inside one outline. Week headings use full month names and wrap when space is limited.
+
+Four desktop and phone Chrome regressions passed, including the November 16–22 view at 320px, simultaneous planning and activity failures, partial recovery with the grid visible, and retrying activity without fetching plans again. The local API log did not establish the cause of the original failed requests.
+
+## Calendar navigation and recurring plans (2026-12-10)
+
+Week shows the visible date range, including both years when needed. Touch users can open Day from a heading. Entering Week, choosing Today, resizing a narrow grid and saving a plan bring the relevant day into view. Event cards draw above the current-time line.
+
+Timed and all-day plans support monthly and yearly intervals and optional end dates. Dates absent from a month or year are skipped. Migration 0054 was applied locally. Calendar reads generate later occurrences in the requested date window, scoped to the owner and respecting exceptions and exclusions. Reminder behavior remains an open product decision.
+
+Verification passed for 252 unit tests, 12 architecture and UI convention tests, all 16 Calendar integration tests, workspace lint, changed-file formatting and web TypeScript. Eight desktop and phone Chrome cases covered the repeat editor and week navigation. The final focused checks also confirmed manual panning followed by saving, Today, a cross-year heading, and reopening a yearly plan six years later. API TypeScript still reports the three existing inference errors in the Tasks integration tests.
+
+## Next.js security upgrade (2026-12-10)
+
+Ran `next upgrade --agent=security` on `develop` and applied its stable target, Next.js 16.5.1, in the active checkout. Matched the two `eslint-config-next` pins, refreshed the pnpm lockfile, and selected the `security` upgrade policy in Next.js configuration. The updated framework generated the upgrade-reminder section in `apps/web/AGENTS.md`.
+
+The frozen offline install, workspace lint and boundary checks, web typecheck, 251 unit tests, 12 architecture and UI convention tests, and the Turbopack production web build passed. The production dependency audit reported zero known advisories. All four production browser checks passed in installed desktop Chrome, covering account lifecycle, branding, the scheduled-workout journey, and CSP nonce enforcement with working hydration. The restarted development server runs 16.5.1 and returns HTTP 200 for login, API health and PostgreSQL readiness. The unauthenticated account endpoint returns HTTP 401.
+
+The API typecheck reproduces the three existing inference errors in `tests/tasks.integration.test.ts`. The last `develop` CI run also records a separate Food integration failure. [Develop CI](https://github.com/FrozenOJuice/Every168/actions/runs/44775509660)
 
 ## Task menu divider (2026-11-09)
 

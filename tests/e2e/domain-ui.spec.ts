@@ -115,7 +115,7 @@ test("domains share gutters, form rhythm, Back and Notes controls", async ({
     path: info.outputPath("fitness-controls.png"),
     fullPage: false,
   });
-  await page.getByRole("link", { name: "Training", exact: true }).click();
+  await page.getByRole("link", { name: "Workouts", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "My workouts", exact: true }),
   ).toBeVisible();
@@ -498,6 +498,19 @@ test("every domain uses identical Day panel geometry at desktop widths", async (
         measurements[0].right,
       );
     }
+    await page.goto("/?date=2026-12-31&view=week");
+    const period = page.getByRole("navigation", { name: "Calendar dates" });
+    await expect(period).toBeVisible();
+    const bounds = (await period.boundingBox())!;
+    expect(bounds.width).toBe(350);
+    expect(bounds.x + bounds.width).toBe(measurements[0].right);
+    const controls = period.locator(".calendar-date-controls");
+    await expect(controls).toHaveCSS("width", "296px");
+    const range = controls.getByRole("button", { name: /Jump to date/ });
+    await expect(range).toHaveText("December 28-January 3");
+    expect(await range.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
   }
 });
 

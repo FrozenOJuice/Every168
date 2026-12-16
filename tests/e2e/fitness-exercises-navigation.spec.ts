@@ -38,12 +38,13 @@ test("Exercises is its own Fitness tab and returns from details to the retained 
     exact: true,
   });
   await expect(tabs.getByRole("link")).toHaveText([
-    "Training",
+    "Workouts",
+    "Programs",
     "Exercises",
     "History",
   ]);
   await expect(
-    tabs.getByRole("link", { name: "Training", exact: true }),
+    tabs.getByRole("link", { name: "Workouts", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("heading", { name: "My workouts", exact: true }),

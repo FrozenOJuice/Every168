@@ -59,16 +59,16 @@ test("domains share a full-height day rail and Fitness separates training, libra
     page.getByRole("complementary", { name: "Exercise library panel" }),
   ).toBeHidden();
   const views = page.getByRole("navigation", { name: "Fitness views" });
-  await views.getByRole("link", { name: "Library", exact: true }).click();
+  await views.getByRole("link", { name: "Exercises", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Exercise library", exact: true }),
   ).toBeVisible();
-  await views.getByRole("link", { name: "Progress", exact: true }).click();
-  await expect(page).toHaveURL(/fitness\/progress/);
+  await views.getByRole("link", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL(/fitness\/history/);
   await expect(
     page.getByRole("complementary", { name: "Exercise library panel" }),
   ).toBeHidden();
-  await views.getByRole("link", { name: "Training", exact: true }).click();
+  await views.getByRole("link", { name: "Workouts", exact: true }).click();
   await expect(
     page.getByRole("group", { name: "Fitness side panel" }),
   ).toHaveCount(0);

@@ -19,7 +19,7 @@ import {
 } from "@168hours/domain-utils";
 import { currentHourMinute, editorTimes } from "./calendar-times";
 import { useMe } from "@/features/identity/me";
-import { Loading, ErrorState } from "@/components/ui/feedback";
+import { CircleAlert } from "lucide-react";
 import { CalendarOverlays, type CalendarOverlay } from "./calendar-overlays";
 import {
   emptyCalendarFilter,
@@ -399,8 +399,7 @@ function CalendarWorkspace({
               }}
               onJump={(date) => {
                 scrollPosition.current.weekLeft = undefined;
-                scrollPosition.current.focusDate =
-                  view === "month" ? undefined : date;
+                scrollPosition.current.focusDate = date;
               }}
             />
             <CalendarInteractionStatus container={overlayContainer} />
@@ -421,21 +420,34 @@ function CalendarWorkspace({
                 </button>
               </div>
             )}
-            {query.error && (
-              <ErrorState error={query.error} retry={query.retry} />
+            {(query.error || query.activityError) && (
+              <div className="calendar-load-notice" role="alert">
+                <CircleAlert size={16} aria-hidden="true" />
+                <span>
+                  {query.error && query.activityError
+                    ? "Couldn’t refresh the calendar."
+                    : query.error
+                      ? "Couldn’t refresh calendar plans."
+                      : "Couldn’t refresh activity."}
+                  {query.complete && (!query.activityError || query.activity)
+                    ? " Showing the last available data."
+                    : null}
+                </span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={query.retryFailed}
+                >
+                  Retry
+                </button>
+              </div>
             )}
-            {query.isPending && <Loading />}
-            {query.activityPending && (
-              <p className="calendar-status" role="status">
-                Loading activity…
-              </p>
-            )}
-            {query.activityError && (
-              <ErrorState
-                error={query.activityError}
-                retry={query.retryActivity}
-              />
-            )}
+            {!(query.error || query.activityError) &&
+              (query.isPending || query.activityPending) && (
+                <p className="calendar-status" role="status">
+                  {query.isPending ? "Loading calendar…" : "Loading activity…"}
+                </p>
+              )}
             {view !== "day" && !!query.activity?.truncatedSources.length && (
               <p className="calendar-status" role="status">
                 Activity previews are limited in this range. Open a day to
@@ -594,6 +606,14 @@ function CalendarWorkspace({
                 setFilter(emptyCalendarFilter);
                 if (result.kind === "all_day") {
                   setNotice("All-day plan saved.");
+                  if (view === "week") {
+                    scrollPosition.current = {
+                      ...scrollPosition.current,
+                      weekLeft: undefined,
+                      focusDate: result.date,
+                    };
+                    setScrollReset((value) => value + 1);
+                  }
                   if (result.date !== selected)
                     router.push(calendarHref(result.date, view), {
                       scroll: false,
@@ -603,6 +623,7 @@ function CalendarWorkspace({
                 const { startsAt, count } = result;
                 if (count) setNotice(`${count} occurrences saved.`);
                 if (
+                  view !== "week" &&
                   editor.item &&
                   Date.parse(startsAt) === Date.parse(editor.item.startsAt)
                 )

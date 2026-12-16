@@ -33,7 +33,7 @@ test("Food navigation and reload complete without React suspension or hydration 
   await main.getByRole("link", { name: "Food", exact: true }).click();
   await expect(
     page.getByRole("heading", {
-      name: /^(Nutrition for .+|Today’s nutrition)$/,
+      name: "Nutrition",
     }),
   ).toBeVisible();
   for (const name of ["Foods", "Saved Meals", "Recipes", "History", "Today"]) {
@@ -47,7 +47,7 @@ test("Food navigation and reload complete without React suspension or hydration 
             ? "Meals"
             : name === "History"
               ? "History"
-              : "Today",
+              : "Diary",
           exact: true,
         }),
     ).toHaveAttribute("aria-current", "page");
@@ -59,13 +59,13 @@ test("Food navigation and reload complete without React suspension or hydration 
   await main.getByRole("link", { name: "Food", exact: true }).click();
   await expect(
     page.getByRole("heading", {
-      name: /^(Nutrition for .+|Today’s nutrition)$/,
+      name: "Nutrition",
     }),
   ).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", {
-      name: /^(Nutrition for .+|Today’s nutrition)$/,
+      name: "Nutrition",
     }),
   ).toBeVisible();
   await page.goto("/food?view=meals&date=2026-11-03");

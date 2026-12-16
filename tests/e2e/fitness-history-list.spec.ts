@@ -116,7 +116,9 @@ test("History shows actual session context, retains loaded results and restores 
     name: "Search workouts",
     exact: true,
   });
-  const searchBox = (await search.boundingBox())!;
+  const searchBox = (await page
+    .locator(".fitness-history-filters .fitness-workout-search")
+    .boundingBox())!;
   const listBox = (await page
     .locator(".fitness-history-groups")
     .boundingBox())!;
@@ -178,9 +180,9 @@ test("History shows actual session context, retains loaded results and restores 
     .click();
   await expect(page).toHaveURL(/search=Leg\+day.*date=/);
   await expect(search).toHaveValue("Leg day");
-  await expect(
-    page.getByRole("button", { name: "Choose week", exact: true }),
-  ).toHaveText("Oct 19 - 25, 2026");
+  await expect(page.getByRole("button", { name: /^Choose week,/ })).toHaveText(
+    "October 19-25",
+  );
   const totals = page.locator(".fitness-week-totals");
   await expect(
     totals.locator("div").filter({ hasText: "Workout time" }).locator("dd"),
@@ -189,11 +191,11 @@ test("History shows actual session context, retains loaded results and restores 
   await expect(
     page.locator(".fitness-history-weekly .fitness-progress-metrics"),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Choose week", exact: true }).click();
+  await page.getByRole("button", { name: /^Choose week,/ }).click();
   await expect(page.locator(".calendar-date-picker")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(
-    page.getByRole("button", { name: "Choose week", exact: true }),
+    page.getByRole("button", { name: /^Choose week,/ }),
   ).toBeFocused();
   if (info.project.name === "phone")
     await page.setViewportSize({ width: 320, height: 844 });
@@ -201,11 +203,14 @@ test("History shows actual session context, retains loaded results and restores 
   const thisWeek = (await page
     .getByRole("button", { name: "This week", exact: true })
     .boundingBox())!;
-  expect(thisWeek.x + thisWeek.width).toBeLessThanOrEqual(toolbar.x);
-  expect(thisWeek.y + thisWeek.height / 2).toBeCloseTo(
-    toolbar.y + toolbar.height / 2,
-    0,
-  );
+  if (thisWeek.y + thisWeek.height <= toolbar.y) {
+    expect(thisWeek.x + thisWeek.width).toBeCloseTo(
+      toolbar.x + toolbar.width,
+      0,
+    );
+  } else {
+    expect(thisWeek.x + thisWeek.width).toBeLessThanOrEqual(toolbar.x);
+  }
   const weekHeading = (await page
     .locator(".fitness-week-heading")
     .boundingBox())!;
@@ -229,13 +234,31 @@ test("History shows actual session context, retains loaded results and restores 
     .scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("history-list.png") });
   await page.goto("/fitness/history?date=2026-10-26");
-  await expect(
-    page.getByRole("button", { name: "Choose week", exact: true }),
-  ).toHaveText("Oct 26 - Nov 1, 2026");
+  await expect(page.getByRole("button", { name: /^Choose week,/ })).toHaveText(
+    "October 26-November 1",
+  );
   await page.goto("/fitness/history?date=2026-12-28");
-  await expect(
-    page.getByRole("button", { name: "Choose week", exact: true }),
-  ).toHaveText("Dec 28, 2026 - Jan 3, 2027");
+  await expect(page.getByRole("button", { name: /^Choose week,/ })).toHaveText(
+    "December 28-January 3",
+  );
+  const weekButton = page.getByRole("button", {
+    name: "Choose week, December 28, 2026-January 3, 2027",
+  });
+  await expect(weekButton).toBeVisible();
+  expect(
+    await weekButton
+      .locator("span")
+      .evaluate(
+        (element) =>
+          element.getClientRects().length === 1 &&
+          element.scrollWidth <= element.clientWidth,
+      ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
   await expect(
     page.getByText("No finished workouts this week.", { exact: true }),
   ).toBeVisible();

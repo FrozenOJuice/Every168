@@ -42,6 +42,18 @@ export function tasksRepository(db: Database) {
         sql`select pg_advisory_xact_lock(hashtextextended(${"tasks:" + u},0))`,
       );
     },
+    async goalWork(u: string, ids: string[], ctx?: TransactionContext) {
+      return databaseFor(db, ctx)
+        .select({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+          archived: t.archived,
+        })
+        .from(t)
+        .where(and(eq(t.userId, u), inArray(t.id, ids)))
+        .orderBy(t.createdAt, t.id);
+    },
     async get(u: string, id: string, ctx?: TransactionContext) {
       return (
         await databaseFor(db, ctx).select().from(t).where(owned(u, id))

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { CalendarDatePicker } from "./calendar-date-picker";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatWeekRange } from "@/lib/format";
 import { calendarHref, type CalendarView } from "./calendar-layout";
 import { shiftPeriod } from "./calendar-dates";
 
@@ -47,11 +47,18 @@ export function CalendarToolbar({
   const dateButton = useRef<HTMLButtonElement>(null);
   const closeJump = useCallback(() => setJump(false), []);
   const router = useRouter();
-  const title = formatDate(date, {
-    month: "long",
-    ...(view === "day" ? { day: "numeric" as const } : {}),
-    year: "numeric",
-  });
+  let title: string;
+  let accessibleTitle: string;
+  if (view === "week") {
+    ({ title, accessibleTitle } = formatWeekRange(weekStart));
+  } else {
+    title = formatDate(date, {
+      month: "long",
+      day: view === "day" ? "numeric" : undefined,
+      year: "numeric",
+    });
+    accessibleTitle = title;
+  }
   return (
     <>
       <header
@@ -85,6 +92,14 @@ export function CalendarToolbar({
               <Search size={18} />
             </button>
             <CalendarActionButtons />
+            <Link
+              className="button calendar-today"
+              href={calendarHref(today, view)}
+              scroll={false}
+              onClick={onToday}
+            >
+              Today
+            </Link>
           </div>
         </div>
         <nav
@@ -96,21 +111,16 @@ export function CalendarToolbar({
               key={item}
               href={calendarHref(viewTargetDate, item)}
               scroll={false}
+              onClick={() => {
+                if (item === "week" && view !== "week") onJump(viewTargetDate);
+              }}
               aria-current={view === item ? "true" : undefined}
             >
               {item[0]!.toUpperCase() + item.slice(1)}
             </Link>
           ))}
         </nav>
-        <div className="calendar-period">
-          <Link
-            className="button calendar-today"
-            href={calendarHref(today, view)}
-            scroll={false}
-            onClick={onToday}
-          >
-            Today
-          </Link>
+        <nav className="calendar-period" aria-label="Calendar dates">
           <div className="calendar-date-controls">
             <Link
               className="icon-button"
@@ -124,12 +134,20 @@ export function CalendarToolbar({
               <button
                 ref={dateButton}
                 className="calendar-date-title"
-                aria-label={"Jump to date, " + title}
+                aria-label={"Jump to date, " + accessibleTitle}
                 aria-haspopup="dialog"
                 aria-expanded={jump}
                 onClick={() => setJump(!jump)}
               >
-                <span className="calendar-date-month">{title}</span>
+                <span
+                  className={
+                    view === "week"
+                      ? "calendar-date-month calendar-date-range"
+                      : "calendar-date-month"
+                  }
+                >
+                  {title}
+                </span>
               </button>
             </h2>
             <Link
@@ -141,7 +159,7 @@ export function CalendarToolbar({
               <ChevronRight size={19} />
             </Link>
           </div>
-        </div>
+        </nav>
       </header>
       {addAnchor && (
         <ContextMenu

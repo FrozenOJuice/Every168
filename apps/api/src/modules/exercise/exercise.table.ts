@@ -142,10 +142,16 @@ export const workoutExercises = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    liveNote: text("live_note"),
+    showNextTime: boolean("show_next_time").notNull().default(false),
     position: integer("position").notNull(),
     notes: text("notes"),
   },
   (t) => [
+    check(
+      "workoutExercises_live_note",
+      sql`char_length(${t.liveNote}) <= 4000 and (not ${t.showNextTime} or nullif(btrim(${t.liveNote}), '') is not null)`,
+    ),
     check(
       "workoutExercises_revision",
       sql`${t.version}>0 and isfinite(${t.createdAt}) and isfinite(${t.updatedAt})`,
@@ -177,6 +183,8 @@ export const strengthSets = pgTable(
   {
     ...ownedColumns(),
     workoutExerciseId: uuid("workout_exercise_id").notNull(),
+    liveNote: text("live_note"),
+    showNextTime: boolean("show_next_time").notNull().default(false),
     position: integer("position").notNull(),
     reps: integer("reps"),
     weightKg: doublePrecision("weight_kg"),
@@ -197,6 +205,10 @@ export const strengthSets = pgTable(
     restSeconds: integer("rest_seconds"),
   },
   (t) => [
+    check(
+      "strengthSets_live_note",
+      sql`char_length(${t.liveNote}) <= 4000 and (not ${t.showNextTime} or nullif(btrim(${t.liveNote}), '') is not null)`,
+    ),
     check(
       "set_measurement_override",
       sql`${t.measurementOverride} in ('reps','distance','laps','duration','load','reps_distance','reps_laps','reps_duration','reps_load','distance_laps','distance_duration','distance_load','laps_duration','laps_load','duration_load','reps_distance_laps','reps_distance_duration','reps_distance_load','reps_laps_duration','reps_laps_load','reps_duration_load','distance_laps_duration','distance_laps_load','distance_duration_load','laps_duration_load','reps_distance_laps_duration','reps_distance_laps_load','reps_distance_duration_load','reps_laps_duration_load','distance_laps_duration_load','reps_distance_laps_duration_load')`,

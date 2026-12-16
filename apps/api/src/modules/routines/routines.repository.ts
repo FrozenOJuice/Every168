@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { inArray, and, desc, eq, sql } from "drizzle-orm";
 import type { RoutineInput } from "@168hours/contracts";
 import type { Database } from "../../infrastructure/database/client.js";
 import { databaseFor } from "../../infrastructure/database/transactions.js";
@@ -15,6 +15,19 @@ export function routinesRepository(db: Database) {
         .from(t)
         .where(eq(t.userId, u))
         .orderBy(desc(t.createdAt), desc(t.id));
+    },
+    async goalWork(u: string, ids: string[], ctx?: TransactionContext) {
+      return databaseFor(db, ctx)
+        .select({
+          id: t.id,
+          name: t.name,
+          checkedCount: sql<number>`cardinality(${t.checked})`,
+          stepCount: sql<number>`jsonb_array_length(${t.steps})`,
+          runCount: t.runCount,
+        })
+        .from(t)
+        .where(and(eq(t.userId, u), inArray(t.id, ids)))
+        .orderBy(t.createdAt, t.id);
     },
     async get(u: string, id: string, ctx?: TransactionContext) {
       return (

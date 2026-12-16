@@ -385,6 +385,8 @@ export function strengthProgressRepository(db: Database) {
                   completed: sets.completed,
                   skipped: sets.skipped,
                   exerciseNotes: entries.notes,
+                  exerciseLiveNote: entries.liveNote,
+                  liveNote: sets.liveNote,
                   position: sets.position,
                   id: sets.id,
                   reps: sets.reps,
@@ -419,7 +421,9 @@ export function strengthProgressRepository(db: Database) {
                     recordedSets
                       .filter((set) => set.workoutId === row.id)
                       .flatMap((set) =>
-                        set.exerciseNotes ? [set.exerciseNotes] : [],
+                        [set.exerciseNotes, set.exerciseLiveNote].filter(
+                          (note): note is string => !!note,
+                        ),
                       ),
                   ),
                 ],

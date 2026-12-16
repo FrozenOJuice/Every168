@@ -27,14 +27,19 @@ import {
   useCalendarVisit,
 } from "@/features/planning/calendar-visit";
 
+const sleep = ["/sleep", "Sleep", Moon] as const;
+const routines = ["/routines", "Routines", ListChecks] as const;
+const goals = ["/goals", "Goals", Target] as const;
+const mobileMoreLinks = [routines, sleep, goals] as const;
+
 const links = [
   ["/", "Calendar", CalendarDays],
   ["/fitness", "Fitness", Dumbbell],
   ["/food", "Food", Utensils],
+  sleep,
   ["/tasks", "Tasks", CheckSquare],
-  ["/routines", "Routines", ListChecks],
-  ["/sleep", "Sleep", Moon],
-  ["/goals", "Goals", Target],
+  routines,
+  goals,
 ] as const;
 
 export function AppShell({
@@ -69,11 +74,13 @@ function AccountShell({ me, children }: { me: Me; children: React.ReactNode }) {
                     (href !== "/food" || features.food) &&
                     (href !== "/tasks" || features.tasks),
                 )
-                .map(([href, label, Icon], index) => (
+                .map(([href, label, Icon]) => (
                   <Link
                     key={href}
                     className={
-                      index >= 4 ? "sidebar-secondary-link" : undefined
+                      mobileMoreLinks.some(([path]) => path === href)
+                        ? "sidebar-secondary-link"
+                        : undefined
                     }
                     href={href === "/" ? (calendar.href ?? href) : href}
                     aria-current={
@@ -115,8 +122,7 @@ function ReleaseAssistant({ children }: { children: React.ReactNode }) {
 
 function MobileMore({ path }: { path: string }) {
   const [open, setOpen] = useState(false);
-  const secondary = links.slice(4);
-  const current = secondary.find(
+  const current = mobileMoreLinks.find(
     ([href]) => path === href || path.startsWith(href + "/"),
   );
   useEffect(() => {
@@ -153,7 +159,7 @@ function MobileMore({ path }: { path: string }) {
             role="navigation"
             aria-label="More navigation"
           >
-            {secondary.map(([href, label, Icon]) => (
+            {mobileMoreLinks.map(([href, label, Icon]) => (
               <Link
                 key={href}
                 href={href}

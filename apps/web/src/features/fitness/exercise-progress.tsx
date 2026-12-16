@@ -243,11 +243,16 @@ export function ExerciseProgressPage({
                       title={session.title}
                       startedAt={session.startedAt}
                       showTime
-                      summary={progressSessionSummary(data.exercise, session, {
-                        weightUnit: unit,
-                        distanceUnit,
-                        durationUnit,
-                      })}
+                      summary={progressSessionSummary(
+                        data.exercise,
+                        session,
+                        {
+                          weightUnit: unit,
+                          distanceUnit,
+                          durationUnit,
+                        },
+                        fields,
+                      )}
                     />
                   </li>
                 ))}

@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Plus } from "lucide-react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useProgramStart } from "./use-program-start";
+import { CommandError } from "@/lib/use-command";
+import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import {
   Empty,
@@ -12,7 +13,10 @@ import {
 } from "@/components/ui/feedback";
 import { FitnessSelect } from "./fitness-select";
 import { trainingDayNames } from "./program-editor";
-import type { TrainingProgram } from "@168hours/contracts";
+import type {
+  TrainingProgram,
+  ProgramWorkoutShortcut,
+} from "@168hours/contracts";
 export function programCadence(p: Pick<TrainingProgram, "trainingDays">) {
   return p.trainingDays.length
     ? [1, 2, 3, 4, 5, 6, 0]
@@ -22,10 +26,9 @@ export function programCadence(p: Pick<TrainingProgram, "trainingDays">) {
     : "Flexible rotation";
 }
 export function ProgramsPage() {
-  const [status, setStatus] = useState<"all" | "active" | "paused">("active");
+  const [status, setStatus] = useState<"all" | "active" | "paused">("all");
   return (
     <div className="form-stack fitness-program-page">
-      <Link href="/fitness">← Fitness</Link>
       <PageHeading
         title="Training programs"
         description="Give your saved workouts a repeatable order and keep track of what comes next."
@@ -48,45 +51,72 @@ export function ProgramsPage() {
     </div>
   );
 }
-export function ProgramsOverview() {
+export function NextProgramWorkout() {
+  const q = useQuery({
+    queryKey: ["fitness", "next-program-workout"],
+    queryFn: () => api.getNextProgramWorkout(),
+  });
+  if (q.isError && !q.data)
+    return (
+      <p className="muted">
+        Couldn’t load your next program workout.{" "}
+        <button
+          type="button"
+          className="button"
+          onClick={() => void q.refetch()}
+        >
+          Retry
+        </button>
+      </p>
+    );
+  const program = q.data?.program;
+  return program ? (
+    <ProgramShortcut key={program.id} program={program} />
+  ) : null;
+}
+
+function ProgramShortcut({ program }: { program: ProgramWorkoutShortcut }) {
+  const { begin, startWorkout, requestStart } = useProgramStart(program);
+  const path = `/fitness/programs/${program.id}`;
   return (
     <section
-      id="training-programs"
-      tabIndex={-1}
-      className="fitness-program-overview"
-      aria-labelledby="programs-heading"
+      aria-label="Next program workout"
+      className="fitness-program-shortcut"
     >
-      <div className="fitness-section-heading">
-        <h2 id="programs-heading">Training programs</h2>
-        <Link className="button" href="/fitness/programs/new">
-          <Plus size={16} aria-hidden="true" />
-          Create program
-        </Link>
+      <div className="row between">
+        <div>
+          <Link className="text-small" href={path}>
+            Next in {program.title}
+          </Link>
+          <h2>{program.next.title}</h2>
+        </div>
+        <button
+          className="button"
+          disabled={begin.isPending || startWorkout.checking}
+          onClick={requestStart}
+        >
+          Start workout
+        </button>
       </div>
-      <ProgramList compact status="all" />
+      <CommandError command={begin} />
+      {startWorkout.dialog}
     </section>
   );
 }
-function ProgramList({
-  status,
-  compact = false,
-}: {
-  status: "all" | "active" | "paused";
-  compact?: boolean;
-}) {
+function ProgramList({ status }: { status: "all" | "active" | "paused" }) {
   const q = useInfiniteQuery({
-    queryKey: ["fitness", "programs", status, compact],
+    queryKey: ["fitness", "programs", status],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.getTrainingPrograms({
         paused: status,
-        limit: compact ? 3 : 20,
+        limit: 20,
         cursor: pageParam,
       }),
     getNextPageParam: (p) => p.nextCursor ?? undefined,
   });
   if (q.isPending) return <Loading />;
-  if (q.error)
+  if (!q.data)
     return <ErrorState error={q.error} retry={() => void q.refetch()} />;
   return (
     <>
@@ -99,39 +129,70 @@ function ProgramList({
               key={p.id}
               href={`/fitness/programs/${p.id}`}
             >
-              <strong>{p.title}</strong>
+              <div className="fitness-program-card-heading">
+                <strong>{p.title}</strong>
+                {p.paused && (
+                  <span className="fitness-program-status">Paused</span>
+                )}
+                {p.next.occurrence?.session && (
+                  <span className="fitness-program-status">In progress</span>
+                )}
+              </div>
+              <div className="fitness-program-card-next">
+                <span className="muted text-small">
+                  {p.next.occurrence?.session
+                    ? "Current workout"
+                    : "Next workout"}
+                </span>
+                <strong>{p.next.title}</strong>
+              </div>
               <span className="muted text-small">
-                {programCadence(p)} · {p.steps.length} steps
-                {p.paused ? " · Paused" : ""}
+                {p.trainingDays.length
+                  ? programCadence(p)
+                  : "Flexible schedule"}{" "}
+                · Workout {p.next.position + 1} of {p.steps.length}
               </span>
-              <span>Next: {p.next.title}</span>
               <span className="muted text-small">
-                Cycle {p.next.cycle} · {p.completedCount} finished
-                {p.next.occurrence?.session ? " · In progress" : ""}
+                Round {p.next.cycle} · {p.completedCount}{" "}
+                {p.completedCount === 1 ? "workout" : "workouts"} completed
               </span>
             </Link>
           ))}
       </div>
       {!q.data.pages[0]?.items.length && (
-        <Empty
-          action={
-            !compact && status !== "paused" ? (
-              <Link className="button primary" href="/fitness/programs/new">
-                Create a program
-              </Link>
-            ) : undefined
-          }
-        >
+        <Empty>
           {status === "all" ? "No programs yet." : `No ${status} programs.`}
         </Empty>
       )}
-      {q.hasNextPage && (
+      {q.error && (
+        <div className="fitness-library-load-error" role="alert">
+          <p>
+            {q.isFetchNextPageError
+              ? "Couldn’t load more programs."
+              : "Couldn’t refresh programs."}
+          </p>
+          <button
+            type="button"
+            className="button"
+            disabled={q.isFetching}
+            onClick={() =>
+              void (q.isFetchNextPageError ? q.fetchNextPage() : q.refetch())
+            }
+          >
+            {q.isFetchNextPageError
+              ? "Retry loading programs"
+              : "Retry refreshing programs"}
+          </button>
+        </div>
+      )}
+      {q.hasNextPage && !q.error && (
         <button
-          className="button"
+          className="button fitness-load-more-workouts"
+          aria-busy={q.isFetchingNextPage}
           disabled={q.isFetchingNextPage}
           onClick={() => void q.fetchNextPage()}
         >
-          {compact ? "Show more programs" : "More programs"}
+          {q.isFetchingNextPage ? "Loading programs…" : "Load more programs"}
         </button>
       )}
     </>

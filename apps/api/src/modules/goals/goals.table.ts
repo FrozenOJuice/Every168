@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  jsonb,
   check,
   pgTable,
   uuid,
@@ -18,6 +19,10 @@ export const goals = pgTable(
   "goals",
   {
     ...ownedColumns(),
+    milestones: jsonb("milestones")
+      .$type<import("@168hours/contracts").Goal["milestones"]>()
+      .notNull()
+      .default([]),
     title: text("title").notNull(),
     description: text("description"),
     categoryId: uuid("category_id"),

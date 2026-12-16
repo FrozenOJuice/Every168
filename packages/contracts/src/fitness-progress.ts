@@ -31,6 +31,7 @@ export const strengthMetricsSchema = z.object({
 });
 export type StrengthMetrics = z.infer<typeof strengthMetricsSchema>;
 export const recordedProgressSetSchema = z.object({
+  liveNote: z.string().nullable().optional(),
   loggingType: exerciseLoggingTypeSchema.optional(),
   position: z.number().int().nonnegative().optional(),
   id: idSchema,

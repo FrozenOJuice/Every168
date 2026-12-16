@@ -76,6 +76,38 @@ it("persists owner-scoped pauses, validates intervals and keeps workout/Calendar
     },
     paused.version,
   ).expect(422);
+  const resumeInput = { resumedAt: "2026-10-28T12:30:00Z" };
+  const resumePath = path + "/resume";
+  await write(
+    "post",
+    resumePath,
+    resumeInput,
+    paused.version,
+    randomUUID(),
+    other,
+  ).expect(404);
+  await write("post", resumePath, resumeInput, workout.version).expect(409);
+  const resumeKey = randomUUID();
+  await write(
+    "post",
+    resumePath,
+    resumeInput,
+    paused.version,
+    resumeKey,
+  ).expect(200);
+  await write(
+    "post",
+    resumePath,
+    resumeInput,
+    paused.version,
+    resumeKey,
+  ).expect(200);
+  const resumed = (await get(path).expect(200)).body;
+  expect(resumed.pauses).toEqual([
+    { startsAt: "2026-10-28T12:10:00Z", endsAt: resumeInput.resumedAt },
+  ]);
+  expect(resumed.exercises).toEqual(paused.exercises);
+  await write("post", resumePath, resumeInput, resumed.version).expect(409);
   input = {
     ...input,
     endedAt: "2026-10-28T13:00:00Z",
@@ -83,8 +115,9 @@ it("persists owner-scoped pauses, validates intervals and keeps workout/Calendar
       { startsAt: "2026-10-28T12:10:00Z", endsAt: "2026-10-28T12:30:00Z" },
     ],
   };
-  const finished = (await write("put", path, input, paused.version).expect(200))
-    .body;
+  const finished = (
+    await write("put", path, input, resumed.version).expect(200)
+  ).body;
   const week = (await get("weeks/2026-10-28").expect(200)).body;
   expect(
     week.entries.filter(

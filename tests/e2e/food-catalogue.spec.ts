@@ -25,7 +25,7 @@ test("Today shows empty nutrition, optional targets and directly logged catalogu
     exact: true,
   });
   await expect(summary).toContainText("0 kcal");
-  await expect(summary).toContainText("Target not set");
+  await expect(summary).not.toContainText("Target not set");
   await page
     .getByRole("link", { name: "Edit nutrition targets", exact: true })
     .click();
@@ -56,6 +56,16 @@ test("Today shows empty nutrition, optional targets and directly logged catalogu
   const preview = dialog.getByRole("region", {
     name: "Nutrition for this entry",
   });
+  await dialog.getByLabel("Measure", { exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "Ounces", exact: true })
+    .click();
+  expect(
+    Number(await dialog.getByLabel("Amount", { exact: true }).inputValue()),
+  ).toBeCloseTo(50 / 28.349523125, 6);
+  await expect(preview).toContainText("102 kcal");
+  await dialog.getByLabel("Measure", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Grams", exact: true }).click();
   await expect(preview).toContainText("102 kcal");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(

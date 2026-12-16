@@ -164,7 +164,9 @@ function ProgramEditor({
           ]),
         )
       : {};
-  const back = program ? `/fitness/programs/${program.id}` : "/fitness";
+  const back = program
+    ? `/fitness/programs/${program.id}`
+    : "/fitness/programs";
   const move = (index: number, delta: number) => {
     const steps = [...draft.steps];
     [steps[index], steps[index + delta]] = [

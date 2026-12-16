@@ -1,10 +1,21 @@
-import { and, eq, inArray, or, isNull } from "drizzle-orm";
+import {
+  ilike,
+  sql,
+  lte,
+  gte,
+  and,
+  eq,
+  inArray,
+  or,
+  isNull,
+} from "drizzle-orm";
 import {
   blockSchema,
   calendarItemSchema,
   type CalendarItem,
   seriesSchema,
   type SeriesInput,
+  type CalendarSearchQuery,
   type BlockInput,
   type Block,
   type CalendarSeries,
@@ -23,6 +34,69 @@ import { timeBlocks } from "./planning.table.js";
 export function seriesRepository(db: Database) {
   const owned = (u: string, id: string) => and(eq(t.userId, u), eq(t.id, id));
   return {
+    async extendedRules(
+      u: string,
+      from: string,
+      to: string,
+      ctx: TransactionContext,
+      filter?: CalendarSearchQuery,
+    ) {
+      return databaseFor(db, ctx)
+        .select()
+        .from(t)
+        .where(
+          and(
+            eq(t.userId, u),
+            filter?.q
+              ? ilike(t.title, "%" + filter.q.replace(/[\\%_]/g, "\\$&") + "%")
+              : undefined,
+            filter?.categoryId === "none"
+              ? isNull(t.categoryId)
+              : filter?.categoryId
+                ? eq(t.categoryId, filter.categoryId)
+                : undefined,
+            filter?.kind === "block"
+              ? eq(t.kind, "timed")
+              : filter?.kind === "all_day"
+                ? eq(t.kind, "all_day")
+                : undefined,
+            sql`${t.startDate} + 365 < ${to}::date`,
+            or(
+              isNull(t.untilDate),
+              and(
+                gte(t.untilDate, from),
+                sql`${t.untilDate} > ${t.startDate} + 365`,
+              ),
+            ),
+          ),
+        )
+        .orderBy(t.id)
+        .for("update");
+    },
+    async existingDates(
+      u: string,
+      id: string,
+      from: string,
+      to: string,
+      ctx: TransactionContext,
+    ) {
+      const dates = await Promise.all(
+        [timeBlocks, calendarItems].map((table) =>
+          databaseFor(db, ctx)
+            .select({ date: table.occurrenceDate })
+            .from(table)
+            .where(
+              and(
+                eq(table.userId, u),
+                eq(table.seriesId, id),
+                gte(table.occurrenceDate, from),
+                lte(table.occurrenceDate, to),
+              ),
+            ),
+        ),
+      );
+      return new Set(dates.flat().map((row) => row.date));
+    },
     async saveBlock(u: string, block: Block, ctx: TransactionContext) {
       const {
         id,

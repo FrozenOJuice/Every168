@@ -48,7 +48,17 @@ test("repeat controls are inline, uncluttered and use a keyboard-accessible cust
     .getByRole("region", { name: "Daily time grid", exact: true })
     .getByRole("button", { name: /Tuesday plan.*planned/ });
   await expect(plan).not.toContainText(/Repeats|Exception/);
+  const launcher = page.getByRole("button", {
+    name: "Ask Assistant",
+    exact: true,
+  });
+  await expect(launcher).toBeVisible();
+  const lookup = page.waitForResponse((r) =>
+    r.url().includes("/grocery-trips/for-block/"),
+  );
   await plan.dblclick();
+  expect(await (await lookup).json()).toBeNull();
+  await expect(launcher).toBeHidden();
   const editor = page.getByRole("dialog", { name: "Edit plan", exact: true });
   await expect(
     editor.getByRole("textbox", { name: "Title", exact: true }),
@@ -66,6 +76,9 @@ test("repeat controls are inline, uncluttered and use a keyboard-accessible cust
     editor.getByText(
       /Every week on|First dates:|Time zone settings|Deleted occurrences stay excluded/,
     ),
+  ).toHaveCount(0);
+  await expect(
+    editor.getByRole("button", { name: "Retry grocery link" }),
   ).toHaveCount(0);
   await expect(editor.locator("select")).toHaveCount(0);
   await expect(
@@ -154,6 +167,7 @@ test("repeat controls are inline, uncluttered and use a keyboard-accessible cust
   ).toBeDisabled();
   await editor.getByRole("button", { name: "Retry save", exact: true }).click();
   await expect(editor).toHaveCount(0);
+  await expect(launcher).toBeVisible();
   await expect(page).toHaveURL(/date=2026-11-10/);
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);

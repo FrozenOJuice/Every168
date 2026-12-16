@@ -18,7 +18,7 @@ test("Food exposes its five destinations with one shared dated Calendar panel", 
     exact: true,
   });
   await expect(nav.getByRole("link")).toHaveText([
-    "Today",
+    "Diary",
     "Meals",
     "Foods",
     "Groceries",
@@ -465,7 +465,7 @@ test("meal pages match Fitness spacing, protect drafts and retry uncertain write
   await page.screenshot({ path: info.outputPath("meal-save-recovery.png") });
   await page
     .getByRole("navigation", { name: "Food navigation", exact: true })
-    .getByRole("link", { name: "Today", exact: true })
+    .getByRole("link", { name: "Diary", exact: true })
     .click();
   await expect(page).toHaveURL(/\/food\/meals\/new/);
   await editor.getByRole("button", { name: "Retry save", exact: true }).click();
@@ -508,7 +508,7 @@ test("meal pages match Fitness spacing, protect drafts and retry uncertain write
   await expect(card).toBeVisible();
 });
 
-test("custom-food creation and editing in ingredient search retains the meal draft and never nests forms", async ({
+test("custom-food creation in ingredient search retains the meal draft and never nests forms", async ({
   page,
 }, info) => {
   if (info.project.name === "phone")
@@ -573,20 +573,23 @@ test("custom-food creation and editing in ingredient search retains the meal dra
     meal.getByRole("region", { name: /^Ingredient \d+$/ }),
   ).toHaveCount(1);
   await meal
-    .getByLabel("Servings of Custom ingredient · 100 g", { exact: true })
-    .fill("2");
+    .getByLabel("Amount of Custom ingredient", { exact: true })
+    .fill("200");
   await meal
     .getByRole("button", { name: "Add ingredient", exact: true })
     .click();
-  await meal
-    .getByRole("button", { name: "Edit food Custom ingredient", exact: true })
-    .click();
-  const edit = page.getByRole("region", { name: "Edit food", exact: true });
-  await edit.getByLabel("Calories (kcal)", { exact: true }).fill("200");
-  await edit.getByRole("button", { name: "Save food", exact: true }).click();
   await expect(
-    meal.getByLabel("Servings of Custom ingredient · 100 g", { exact: true }),
-  ).toHaveValue("2");
+    meal.getByRole("button", {
+      name: "Edit food Custom ingredient",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await meal
+    .getByRole("button", { name: "Done adding foods", exact: true })
+    .click();
+  await expect(
+    meal.getByLabel("Amount of Custom ingredient", { exact: true }),
+  ).toHaveValue("200");
   const { default: AxeBuilder } = await import("@axe-core/playwright");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.locator("form form").count()).toBe(0);
@@ -600,5 +603,5 @@ test("custom-food creation and editing in ingredient search retains the meal dra
     page
       .locator(".food-library-grid article")
       .filter({ hasText: "Custom lunch" }),
-  ).toContainText("400 kcal");
+  ).toContainText("200 kcal");
 });

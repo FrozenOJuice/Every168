@@ -57,6 +57,7 @@ type Navigation = {
   openWorkout: (
     href: string,
     origin?: { exerciseId: string; mode: ExerciseLoggingType },
+    view?: ScreenView,
   ) => void;
   back: () => Promise<boolean>;
   setView: (view: ScreenView) => void;
@@ -379,6 +380,7 @@ export function FitnessNavigationProvider({
     (
       href: string,
       origin?: { exerciseId: string; mode: ExerciseLoggingType },
+      view?: ScreenView,
     ) => {
       const safe = fitnessHref(href);
       if (!safe) return;
@@ -395,7 +397,7 @@ export function FitnessNavigationProvider({
         path,
         screenNode(
           safe,
-          safe.startsWith("/fitness/workout/") ? "editor" : "default",
+          view ?? (safe.startsWith("/fitness/workout/") ? "editor" : "default"),
         ),
       );
       if (result.existing) {

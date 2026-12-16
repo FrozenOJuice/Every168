@@ -1,3 +1,5 @@
+import { goalTasks, goalRoutines } from "./goal-work.table.js";
+import type { GoalWorkInput } from "@168hours/contracts";
 import { count } from "drizzle-orm";
 import { changed } from "../../shared/errors/revision.js";
 import { databaseFor } from "../../infrastructure/database/transactions.js";
@@ -14,6 +16,41 @@ export function goalsRepository(db: Database) {
   const owned = (u: string, id: string) =>
     and(eq(goals.userId, u), eq(goals.id, id));
   return {
+    async workIds(u: string, goalId: string, kind: GoalWorkInput["kind"]) {
+      const table = kind === "task" ? goalTasks : goalRoutines;
+      return (
+        await db
+          .select({ id: table.itemId })
+          .from(table)
+          .where(and(eq(table.userId, u), eq(table.goalId, goalId)))
+      ).map((row) => row.id);
+    },
+    async setWork(
+      u: string,
+      goalId: string,
+      input: GoalWorkInput,
+      linked: boolean,
+      ctx: TransactionContext,
+    ) {
+      const table = input.kind === "task" ? goalTasks : goalRoutines;
+      const tx = databaseFor(db, ctx);
+      if (linked)
+        await tx
+          .insert(table)
+          .values({ userId: u, goalId, itemId: input.itemId })
+          .onConflictDoNothing();
+      else
+        await tx
+          .delete(table)
+          .where(
+            and(
+              eq(table.userId, u),
+              eq(table.goalId, goalId),
+              eq(table.itemId, input.itemId),
+            ),
+          );
+      return { ok: true };
+    },
     async platformUsage() {
       const goalsCount = (await db.select({ total: count() }).from(goals))[0]!
         .total;

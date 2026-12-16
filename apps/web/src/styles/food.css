@@ -1386,8 +1386,10 @@
 }
 @media (max-width: 700px) {
   .food-workspace .domain-workspace-tools > .food-nav {
-    flex-wrap: wrap;
-    row-gap: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    min-width: 0;
+    scrollbar-width: none;
   }
 }
 
@@ -1486,4 +1488,54 @@
   .grocery-item-fields > .field:first-child {
     grid-column: 1 / -1;
   }
+}
+
+.food-daily-section .food-nutrition-summary {
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--border);
+}
+.food-daily-section .food-progress-grid {
+  gap: var(--space-2) var(--space-4);
+  margin-block: var(--space-2);
+}
+.food-daily-section .food-nutrition-metric {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: var(--space-1);
+}
+.food-daily-section .food-calories {
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.food-daily-section .food-consumed strong {
+  font-size: var(--text-subheading);
+}
+.food-daily-section .food-calories .food-consumed strong {
+  font-size: var(--text-heading);
+}
+.diary-plan-actions[open] > div {
+  margin-top: var(--space-2);
+}
+
+.food-daily-section > .food-section-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.food-daily-section .food-log-heading {
+  margin-top: var(--space-4);
+}
+.food-daily-section .food-nutrition-metric:not(.food-calories) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: baseline;
+}
+.food-daily-section
+  .food-nutrition-metric:not(.food-calories)
+  > :is(progress, .food-target-caption, .food-nutrition-incomplete) {
+  grid-column: 1 / -1;
 }

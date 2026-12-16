@@ -1,7 +1,10 @@
+import {
+  trainingPrograms,
+  programOccurrences,
+} from "./training-programs.table.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { CALENDAR_ACTIVITY_LIMIT } from "@168hours/contracts";
 import {
-  getTableColumns,
   and,
   gte,
   gt,
@@ -35,6 +38,7 @@ import {
   pageResult,
 } from "../../infrastructure/database/pagination.js";
 import {
+  strengthPlans,
   strengthWorkouts as workouts,
   workoutExercises,
   strengthSets,
@@ -94,6 +98,128 @@ export function strengthRepository(db: Database) {
     });
   }
   return {
+    async exerciseCues(u: string, currentId: string, exerciseId: string) {
+      const [current] = await db
+        .select({ startedAt: workouts.startedAt })
+        .from(workouts)
+        .where(owned(u, currentId));
+      if (!current) return undefined;
+      const e = workoutExercises,
+        s = strengthSets;
+      const source = and(
+        eq(workouts.userId, u),
+        eq(e.userId, u),
+        eq(e.exerciseId, exerciseId),
+        ne(workouts.id, currentId),
+        lt(workouts.startedAt, current.startedAt),
+      );
+      const columns = {
+        workoutId: sql<string>`${workouts.id}`.as("workout_id"),
+        title: workouts.title,
+        version: workouts.version,
+      };
+      const exerciseNotes = db
+        .select({
+          ...columns,
+          subjectId: e.id,
+          kind: sql<"exercise" | "set">`'exercise'`.as("kind"),
+          setNumber: sql<number | null>`null::integer`.as("set_number"),
+          note: sql<string>`${e.liveNote}`.as("note"),
+          startedAt: workouts.startedAt,
+        })
+        .from(e)
+        .innerJoin(workouts, eq(e.workoutId, workouts.id))
+        .where(and(source, eq(e.showNextTime, true)));
+      const setNotes = db
+        .select({
+          ...columns,
+          subjectId: s.id,
+          kind: sql<"exercise" | "set">`'set'`.as("kind"),
+          setNumber: sql<number | null>`${s.position} + 1`.as("set_number"),
+          note: sql<string>`${s.liveNote}`.as("note"),
+          startedAt: workouts.startedAt,
+        })
+        .from(e)
+        .innerJoin(workouts, eq(e.workoutId, workouts.id))
+        .innerJoin(s, and(eq(s.workoutExerciseId, e.id), eq(s.userId, u)))
+        .where(and(source, eq(s.showNextTime, true)));
+      const cues = exerciseNotes.unionAll(setNotes).as("cues");
+      return db
+        .select()
+        .from(cues)
+        .orderBy(
+          desc(cues.startedAt),
+          asc(cues.kind),
+          asc(cues.setNumber),
+          asc(cues.subjectId),
+        );
+    },
+    async clearCue(
+      u: string,
+      workoutId: string,
+      subjectId: string,
+      kind: "exercise" | "set",
+      context: TransactionContext,
+    ) {
+      const tx = databaseFor(db, context);
+      const belongs = and(
+        eq(workoutExercises.userId, u),
+        eq(workoutExercises.workoutId, workoutId),
+      );
+      const changed =
+        kind === "exercise"
+          ? await tx
+              .update(workoutExercises)
+              .set({ showNextTime: false })
+              .where(and(belongs, eq(workoutExercises.id, subjectId)))
+              .returning({ id: workoutExercises.id })
+          : await tx
+              .update(strengthSets)
+              .set({ showNextTime: false })
+              .where(
+                and(
+                  eq(strengthSets.userId, u),
+                  eq(strengthSets.id, subjectId),
+                  inArray(
+                    strengthSets.workoutExerciseId,
+                    tx
+                      .select({ id: workoutExercises.id })
+                      .from(workoutExercises)
+                      .where(belongs),
+                  ),
+                ),
+              )
+              .returning({ id: strengthSets.id });
+      if (changed.length)
+        await tx
+          .update(workouts)
+          .set({ updatedAt: new Date() })
+          .where(owned(u, workoutId));
+      return changed[0];
+    },
+    async lockTiming(u: string, id: string, context: TransactionContext) {
+      const [row] = await databaseFor(db, context)
+        .select({
+          version: workouts.version,
+          endedAt: workouts.endedAt,
+          pauses: workouts.pauses,
+        })
+        .from(workouts)
+        .where(owned(u, id))
+        .for("update");
+      return row;
+    },
+    async setPauses(
+      u: string,
+      id: string,
+      pauses: NonNullable<WorkoutUpdateInput["pauses"]>,
+      context: TransactionContext,
+    ) {
+      await databaseFor(db, context)
+        .update(workouts)
+        .set({ pauses, updatedAt: new Date() })
+        .where(owned(u, id));
+    },
     async setStartingSetup(
       u: string,
       id: string,
@@ -181,7 +307,16 @@ export function strengthRepository(db: Database) {
     async list(u: string, q: WorkoutHistoryQuery) {
       const rows = await db
         .select({
-          ...getTableColumns(workouts),
+          id: workouts.id,
+          version: workouts.version,
+          createdAt: workouts.createdAt,
+          updatedAt: workouts.updatedAt,
+          title: workouts.title,
+          notes: workouts.notes,
+          startedAt: workouts.startedAt,
+          endedAt: workouts.endedAt,
+          linkedTimeBlockId: workouts.linkedTimeBlockId,
+          pauses: workouts.pauses,
           exerciseCount: sql<number>`(select count(*)::int from strength_workout_exercises e
             where e.workout_id = "strength_workouts"."id" and e.user_id = ${u})`,
           completedSetCount: sql<number>`(select count(*)::int from strength_sets s
@@ -213,7 +348,52 @@ export function strengthRepository(db: Database) {
         rows.map((row) => ({ id: row.id, createdAt: row.startedAt })),
         q.limit,
       );
-      return { items: rows.slice(0, q.limit), nextCursor: page.nextCursor };
+      const items = rows.slice(0, q.limit);
+      if (q.status !== "active" || !items.length)
+        return { items, nextCursor: page.nextCursor };
+      const links = await db
+        .select({
+          sessionId: strengthPlans.sessionId,
+          id: trainingPrograms.id,
+          title: trainingPrograms.title,
+        })
+        .from(strengthPlans)
+        .innerJoin(
+          programOccurrences,
+          and(
+            eq(programOccurrences.planId, strengthPlans.id),
+            eq(programOccurrences.userId, u),
+          ),
+        )
+        .innerJoin(
+          trainingPrograms,
+          and(
+            eq(trainingPrograms.id, programOccurrences.programId),
+            eq(trainingPrograms.userId, u),
+          ),
+        )
+        .where(
+          and(
+            eq(strengthPlans.userId, u),
+            inArray(
+              strengthPlans.sessionId,
+              items.map((row) => row.id),
+            ),
+          ),
+        );
+      const bySession = new Map(
+        links.map((link) => [
+          link.sessionId,
+          { id: link.id, title: link.title },
+        ]),
+      );
+      return {
+        items: items.map((row) => ({
+          ...row,
+          program: bySession.get(row.id) ?? null,
+        })),
+        nextCursor: page.nextCursor,
+      };
     },
     async replace(
       context: TransactionContext,
@@ -263,6 +443,8 @@ export function strengthRepository(db: Database) {
               intentTags: intents[position]!,
               position,
               notes: e.notes,
+              liveNote: e.liveNote?.trim() ? e.liveNote : null,
+              showNextTime: !!e.liveNote?.trim() && !!e.showNextTime,
             })
             .returning()
         )[0]!;
@@ -272,6 +454,8 @@ export function strengthRepository(db: Database) {
               const oldSet = old?.sets.find((item) => item.id === s.id);
               return {
                 ...s,
+                liveNote: s.liveNote?.trim() ? s.liveNote : null,
+                showNextTime: !!s.liveNote?.trim() && !!s.showNextTime,
                 createdAt: oldSet?.createdAt,
                 version: oldSet ? oldSet.version + 1 : 1,
                 userId: u,

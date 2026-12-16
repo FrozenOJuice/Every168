@@ -15,6 +15,8 @@ export type ExerciseDraft = {
   clientKey?: string;
   exerciseId: string;
   name: string;
+  liveNote?: string | null;
+  showNextTime?: boolean;
   loggingType?: ExerciseLoggingType;
   intentTags?: string[];
   notes: string | null;
@@ -61,12 +63,16 @@ export function sessionInput(v: SessionDraft): WorkoutUpdateInput {
     ...v,
     exercises: v.exercises.map((e) => ({
       id: e.id,
+      liveNote: e.liveNote,
+      showNextTime: e.showNextTime,
       exerciseId: e.exerciseId,
       loggingType: e.loggingType,
       intentTags: e.intentTags,
       notes: e.notes,
       sets: e.sets.map((s) => ({
         id: s.id,
+        liveNote: s.liveNote,
+        showNextTime: s.showNextTime,
         measurementOverride: s.measurementOverride ?? null,
         reps: s.reps,
         weightKg: s.weightKg,

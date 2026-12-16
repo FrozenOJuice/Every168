@@ -34,7 +34,7 @@ export function createHttp(options: ClientOptions = {}) {
   const attempts = new Map<string, { path: string; init: RequestInit }>();
   return async function request<T>(
     path: string,
-    init: RequestInit = {},
+    { allowNull = false, ...init }: RequestInit & { allowNull?: boolean } = {},
   ): Promise<T> {
     const headers = new Headers(options.headers);
     if (init.body) headers.set("Content-Type", "application/json");
@@ -69,8 +69,8 @@ export function createHttp(options: ClientOptions = {}) {
         "Unable to connect. Your input has been kept; please try again.",
       );
     }
-    const data: unknown = await response.json().catch(() => null);
-    if (response.ok && data === null)
+    const data: unknown = await response.json().catch(() => undefined);
+    if (response.ok && (data === undefined || (!allowNull && data === null)))
       throw new ApiError(
         0,
         "INCOMPLETE_RESPONSE",

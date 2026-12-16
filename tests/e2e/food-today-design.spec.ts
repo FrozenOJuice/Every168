@@ -61,7 +61,7 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
   await expect(
     page
       .getByRole("navigation", { name: "Food navigation", exact: true })
-      .getByRole("link", { name: "Today", exact: true }),
+      .getByRole("link", { name: "Diary", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page).toHaveTitle("Every168");
   const actions = editor.locator(".form-footer");
@@ -145,7 +145,7 @@ test("Today gives fibre equal metric emphasis and opens a full workspace target 
   await editor
     .getByRole("button", { name: "Save nutrition targets", exact: true })
     .click();
-  await expect(fibre).toContainText("Target not set");
+  await expect(fibre).not.toContainText("Target");
   await expect(fibre.getByRole("progressbar")).toHaveCount(0);
 });
 test("partial fibre stays visible and background target refresh cannot replace the editor revision", async ({
@@ -232,4 +232,36 @@ test("partial fibre stays visible and background target refresh cannot replace t
   expect(
     (await (await page.request.get("/api/v1/nutrition-goals")).json()).calories,
   ).toBe(2300);
+});
+
+test("logs a quick entry and repeats its snapshot on the selected diary date", async ({
+  page,
+}, info) => {
+  if (info.project.name === "phone")
+    await page.setViewportSize({ width: 320, height: 740 });
+  await setup(page);
+  const diary = page.getByRole("navigation", { name: "Food navigation" });
+  const tabs = await diary
+    .getByRole("link")
+    .evaluateAll((links) => links.map((l) => l.getBoundingClientRect().top));
+  expect(new Set(tabs).size).toBe(1);
+  await page.getByRole("button", { name: "Log food", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Log food", exact: true });
+  await dialog
+    .getByRole("button", { name: "Quick entry", exact: true })
+    .click();
+  await dialog.getByLabel("Food name", { exact: true }).fill("Toast");
+  await dialog.getByLabel("Calories eaten (kcal, optional)").fill("90");
+  await dialog.getByRole("button", { name: "Log and add another" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Toast logged");
+  await dialog.getByRole("button", { name: "Use Toast", exact: true }).click();
+  await expect(dialog.getByLabel("Eaten at")).toHaveValue(/^2026-10-23T/);
+  await dialog.getByRole("button", { name: "Log food", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole("article", { name: "Calories", exact: true }),
+  ).toContainText("180");
+  await expect(
+    page.getByRole("heading", { name: "Toast", exact: true }),
+  ).toHaveCount(2);
 });

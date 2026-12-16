@@ -9,8 +9,38 @@ import {
   pageQuerySchema,
 } from "./common";
 export const goalStatus = z.enum(["active", "completed", "paused", "archived"]);
+const milestone = z
+  .object({ id: idSchema, title: titleSchema, completed: z.boolean() })
+  .strict();
+const milestones = z
+  .array(milestone)
+  .max(100)
+  .refine(
+    (items) => new Set(items.map((item) => item.id)).size === items.length,
+    "Milestones must have unique IDs.",
+  );
+export const goalWorkInput = z
+  .object({ kind: z.enum(["task", "routine"]), itemId: idSchema })
+  .strict();
+export type GoalWorkInput = z.infer<typeof goalWorkInput>;
+export type GoalWork = {
+  tasks: {
+    id: string;
+    title: string;
+    status: import("./tasks").Task["status"];
+    archived: boolean;
+  }[];
+  routines: {
+    id: string;
+    name: string;
+    checkedCount: number;
+    stepCount: number;
+    runCount: number;
+  }[];
+};
 export const goalInput = z
   .object({
+    milestones: milestones.optional(),
     title: titleSchema,
     description: notesSchema,
     categoryId: idSchema.nullable().default(null),
@@ -20,6 +50,7 @@ export const goalInput = z
   .strict();
 export const goalSchema = recordSchema.extend({
   ...goalInput.shape,
+  milestones,
   completedAt: instantSchema.nullable(),
 });
 export const goalsQuery = pageQuerySchema.extend({

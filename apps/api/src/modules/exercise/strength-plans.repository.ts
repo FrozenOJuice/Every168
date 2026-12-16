@@ -1,5 +1,16 @@
 import { AppError } from "../../shared/errors/app-error.js";
-import { and, eq, desc, isNull, isNotNull, inArray, ilike } from "drizzle-orm";
+import { trainingPrograms } from "./training-programs.table.js";
+import {
+  sql,
+  asc,
+  and,
+  eq,
+  desc,
+  isNull,
+  isNotNull,
+  inArray,
+  ilike,
+} from "drizzle-orm";
 import type { Database } from "../../infrastructure/database/client.js";
 import { databaseFor } from "../../infrastructure/database/transactions.js";
 import {
@@ -18,6 +29,46 @@ export function strengthPlansRepository(db: Database) {
   const owned = (u: string, id: string) =>
     and(eq(plans.userId, u), eq(plans.id, id));
   return {
+    async programWorkoutIds(
+      u: string,
+      id: string,
+      context?: TransactionContext,
+    ) {
+      const matches = databaseFor(db, context)
+        .select({ steps: trainingPrograms.steps })
+        .from(trainingPrograms)
+        .where(
+          and(
+            eq(trainingPrograms.userId, u),
+            sql`${trainingPrograms.steps} @> ${JSON.stringify([{ workoutId: id }])}::jsonb`,
+          ),
+        )
+        .orderBy(asc(trainingPrograms.id));
+      const rows = await (context ? matches.for("share") : matches);
+      return new Set(
+        rows.flatMap((row) => row.steps.map((step) => step.workoutId)),
+      );
+    },
+    async reusableByIds(
+      u: string,
+      ids: string[],
+      context?: TransactionContext,
+    ) {
+      if (!ids.length) return [];
+      const query = databaseFor(db, context)
+        .select()
+        .from(plans)
+        .where(
+          and(
+            eq(plans.userId, u),
+            inArray(plans.id, ids),
+            eq(plans.kind, "workout"),
+            eq(plans.isDraft, false),
+          ),
+        )
+        .orderBy(asc(plans.id));
+      return await (context ? query.for("update") : query);
+    },
     async linkedBlocks(u: string, ids: string[]) {
       if (!ids.length) return [];
       const rows = await db

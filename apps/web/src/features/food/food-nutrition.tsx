@@ -31,10 +31,12 @@ function NutritionMetrics({
   targets,
   pending = false,
   unavailable = false,
+  compact = false,
   editor,
 }: {
   daily: NutritionDaily;
   targets?: Partial<Record<NutrientKey, number | null>>;
+  compact?: boolean;
   pending?: boolean;
   unavailable?: boolean;
   editor?: (key: NutrientKey, label: string, unit: string) => ReactNode;
@@ -59,19 +61,19 @@ function NutritionMetrics({
               </strong>{" "}
               {value !== null && <span>{unit}</span>}
             </p>
-            {editor ? (
-              editor(key, label, unit)
-            ) : (
-              <p className="food-target-caption">
-                {target != null
-                  ? `Target ${number(target)} ${unit}`
-                  : pending
-                    ? "Loading target…"
-                    : unavailable
-                      ? "Target unavailable"
-                      : "Target not set"}
-              </p>
-            )}
+            {editor
+              ? editor(key, label, unit)
+              : (target != null || !compact || unavailable) && (
+                  <p className="food-target-caption">
+                    {target != null
+                      ? `Target ${number(target)} ${unit}`
+                      : pending
+                        ? "Loading target…"
+                        : unavailable
+                          ? "Target unavailable"
+                          : "Target not set"}
+                  </p>
+                )}
             {target != null &&
               Number.isFinite(target) &&
               target > 0 &&
@@ -111,14 +113,27 @@ function NutritionMetrics({
   );
 }
 
-export function FoodNutrition({ daily }: { daily: NutritionDaily }) {
+export function FoodNutrition({
+  daily,
+  diaryAction,
+}: {
+  daily: NutritionDaily;
+  diaryAction?: ReactNode;
+}) {
   const goals = useQuery({
     queryKey: ["food", "goals"],
     queryFn: () => foodApi.getNutritionGoals(),
   });
   return (
     <section className="food-nutrition-summary" aria-label="Daily nutrition">
+      {diaryAction && (
+        <div className="row between">
+          <h3>Nutrition</h3>
+          {diaryAction}
+        </div>
+      )}
       <NutritionMetrics
+        compact={!!diaryAction}
         daily={daily}
         targets={goals.data}
         pending={goals.isPending}
@@ -236,7 +251,7 @@ function GoalsForm({
           title="Nutrition targets"
           back={
             <EditorBack
-              label="Back to Today"
+              label="Back to Diary"
               disabled={busy || pending}
               onClick={async () => {
                 if (await canNavigateAway()) onCancel();

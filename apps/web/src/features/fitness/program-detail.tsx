@@ -1,7 +1,7 @@
 "use client";
 import { zonedDateTimeFormat } from "@168hours/domain-utils";
 import { FitnessConfirm } from "./fitness-confirm";
-import { useWorkoutStart } from "./active-workouts";
+import { useProgramStart } from "./use-program-start";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { z } from "zod";
 import Link from "next/link";
@@ -64,23 +64,7 @@ function ProgramDetail({ program: p }: { program: TrainingProgram }) {
       api.pauseTrainingProgram(p.id, v.paused, v.version, key),
     onSuccess: refresh,
   });
-  const startWorkout = useWorkoutStart();
-  const begin = useCommand({
-    mutationFn: (
-      v: { sequence: number; version: number; startedAt: string },
-      key: string,
-    ) =>
-      api.beginTrainingProgram(
-        p.id,
-        { sequence: v.sequence, startedAt: v.startedAt },
-        v.version,
-        key,
-      ),
-    onSuccess: (w) => {
-      refresh();
-      router.push(`/fitness/session/${w.id}`);
-    },
-  });
+  const { begin, startWorkout, requestStart } = useProgramStart(p);
   const skip = useCommand({
     mutationFn: (
       v: { sequence: number; version: number; blockVersion: number | null },
@@ -185,15 +169,7 @@ function ProgramDetail({ program: p }: { program: TrainingProgram }) {
               disabled={
                 busy || startWorkout.checking || p.paused || !p.next.available
               }
-              onClick={() =>
-                void startWorkout.request(() =>
-                  begin.mutate({
-                    sequence: p.next.sequence,
-                    version: p.version,
-                    startedAt: new Date().toISOString(),
-                  }),
-                )
-              }
+              onClick={requestStart}
             >
               Start next workout
             </button>

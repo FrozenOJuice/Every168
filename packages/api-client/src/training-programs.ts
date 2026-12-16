@@ -1,5 +1,6 @@
 import type {
   TrainingProgram,
+  ProgramWorkoutShortcut,
   ProgramSessionLink,
   TrainingProgramInput,
   TrainingProgramQuery,
@@ -15,6 +16,8 @@ import { writeHeaders, body, query, type Http } from "./http";
 export function trainingProgramsClient(http: Http) {
   const path = "/api/v1/training-programs";
   return {
+    getNextProgramWorkout: () =>
+      http<{ program: ProgramWorkoutShortcut | null }>(path + "/next"),
     getTrainingPrograms: (q: Partial<TrainingProgramQuery> = {}) =>
       http<Page<TrainingProgram>>(path + query(q)),
     getTrainingProgram: (id: string) => http<TrainingProgram>(`${path}/${id}`),

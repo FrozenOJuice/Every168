@@ -1,6 +1,7 @@
 import {
   measurementsFor,
   type Exercise,
+  type ExerciseMeasurement,
   type ProgressSession,
   type WorkoutRecords,
 } from "@168hours/contracts";
@@ -10,6 +11,7 @@ export function actualExerciseSummary(
   exercise: ExerciseDraft,
   units: Parameters<typeof workoutExerciseSummary>[1],
   setUnits?: Parameters<typeof workoutExerciseSummary>[1][],
+  visibleFields?: readonly ExerciseMeasurement[],
 ) {
   const completed = exercise.sets.flatMap((set, index) =>
     set.completed && !set.skipped
@@ -28,20 +30,22 @@ export function actualExerciseSummary(
   const missing = sets.some((set) =>
     measurementsFor(
       set.measurementOverride ?? exercise.loggingType ?? "reps_load",
-    ).some(
-      (field) =>
-        set[
-          (
-            {
-              reps: "reps",
-              load: "weightKg",
-              duration: "durationSeconds",
-              distance: "distanceMeters",
-              laps: "laps",
-            } as const
-          )[field]
-        ] === null,
-    ),
+    )
+      .filter((field) => !visibleFields || visibleFields.includes(field))
+      .some(
+        (field) =>
+          set[
+            (
+              {
+                reps: "reps",
+                load: "weightKg",
+                duration: "durationSeconds",
+                distance: "distanceMeters",
+                laps: "laps",
+              } as const
+            )[field]
+          ] === null,
+      ),
   );
   const summary = sets.length
     ? workoutExerciseSummary(
@@ -49,6 +53,7 @@ export function actualExerciseSummary(
         units,
         false,
         completed.map((item) => item.units),
+        visibleFields,
       ).replace("Some targets unset", "Some results not recorded")
     : "No completed sets";
   return missing && !summary.includes("Some results not recorded")
@@ -61,6 +66,7 @@ export function progressSessionSummary(
   exercise: Pick<Exercise, "id" | "name" | "loggingType">,
   session: ProgressSession,
   units: Parameters<typeof actualExerciseSummary>[1],
+  visibleFields?: readonly ExerciseMeasurement[],
 ) {
   return actualExerciseSummary(
     {
@@ -83,6 +89,8 @@ export function progressSessionSummary(
       })),
     },
     units,
+    undefined,
+    visibleFields,
   );
 }
 

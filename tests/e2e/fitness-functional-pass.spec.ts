@@ -388,7 +388,7 @@ test("failed draft storage protects navigation and live setup errors identify th
     .fill("0");
   await page
     .getByRole("navigation", { name: "Fitness views" })
-    .getByRole("link", { name: "Training", exact: true })
+    .getByRole("link", { name: "Workouts", exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp(session.id));
   expect(confirmations).toBe(1);

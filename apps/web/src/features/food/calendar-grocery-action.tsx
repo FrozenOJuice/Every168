@@ -22,8 +22,8 @@ export function GroceryBlockAction({
     return (
       <button
         type="button"
-        className="button"
-        disabled={disabled}
+        className="text-button"
+        disabled={disabled || q.isFetching}
         onClick={() => void q.refetch()}
       >
         Retry grocery link

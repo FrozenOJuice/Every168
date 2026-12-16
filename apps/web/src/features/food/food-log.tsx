@@ -1,5 +1,6 @@
 "use client";
 import { FullNutrition } from "./full-nutrition";
+import { useFoodMeasureConversion } from "./use-food-measure";
 import { foodMultiplier } from "./food-amount";
 import { FoodMeasureValue } from "./food-measure-value";
 import type { FoodAmount } from "./food-amount";
@@ -9,7 +10,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { useFoodWritePending } from "./food-write-provider";
 import { ArrowLeft } from "lucide-react";
 import { useWatch } from "react-hook-form";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,10 +24,11 @@ import {
   type FoodEntryDetail,
 } from "@168hours/contracts";
 import {
+  localDate,
   instantToLocalInput,
   localInputToInstant,
 } from "@168hours/domain-utils";
-import { Field, Form, Submit, useZodForm } from "@/components/ui/form";
+import { Field, Form, useZodForm } from "@/components/ui/form";
 import { useMe } from "@/features/identity/me";
 import { timeForLogDate } from "@/features/measurements/log-time";
 import { number, localTimeField } from "@/lib/format";
@@ -46,10 +48,12 @@ export function FoodLog({
   initialMeal,
   plannedMeal,
   entry,
+  allowAnother = false,
   repeat = false,
   onSaved,
 }: {
   date: string;
+  allowAnother?: boolean;
   initialFood?: Food;
   initialCatalogue?: CatalogueFood;
   initialAmount?: FoodAmount;
@@ -59,6 +63,11 @@ export function FoodLog({
   repeat?: boolean;
   onSaved: (entry: FoodEntry) => void;
 }) {
+  const {
+    preferences: { timezone },
+  } = useMe();
+  const [continueDate, setContinueDate] = useState<string>();
+  const [savedName, setSavedName] = useState("");
   const [selection, setSelection] = useState<FoodSelection | undefined>(
     initialCatalogue
       ? { type: "catalogue", food: initialCatalogue }
@@ -72,26 +81,20 @@ export function FoodLog({
   const setFood = (food: Food) => setSelection({ type: "owned", food });
   const [search, setSearch] = useState("");
   const [recent, setRecent] = useState<FoodEntryDetail>();
-  const [editingFood, setEditingFood] = useState<Food>();
+
   const [mode, setMode] = useState<"choose" | "quick" | "create">("choose");
   if (mode === "create")
     return (
-      <section
-        className="form-stack"
-        aria-label={editingFood ? "Edit food" : "Create food"}
-      >
+      <section className="form-stack" aria-label="Create food">
         <FoodEditor
           headingLevel={3}
-          item={editingFood}
           onCancel={async () => {
             if (await canNavigateAway()) {
-              setEditingFood(undefined);
               setMode("choose");
             }
           }}
           onSaved={(f) => {
-            if (!editingFood) setFood(f);
-            setEditingFood(undefined);
+            setFood(f);
             setMode("choose");
           }}
         />
@@ -100,6 +103,7 @@ export function FoodLog({
   if (!selection && !entry && !recent && mode === "choose")
     return (
       <div className="form-stack">
+        {savedName && <p role="status">{savedName} logged.</p>}
         <FoodPicker
           logging
           onQuickEntry={() => setMode("quick")}
@@ -107,17 +111,12 @@ export function FoodLog({
           onSearchChange={setSearch}
           shortcuts={
             <>
-              <FoodFavourites onLog={setSelection} />
               <FoodRecent onChoose={setRecent} />
+              <FoodFavourites onLog={setSelection} />
             </>
           }
           onChoose={setSelection}
           onCreateFood={() => {
-            setEditingFood(undefined);
-            setMode("create");
-          }}
-          onEditFood={(food) => {
-            setEditingFood(food);
             setMode("create");
           }}
         />
@@ -126,7 +125,7 @@ export function FoodLog({
   return (
     <FoodLogForm
       key={food?.id ?? catalogue?.id ?? entry?.id ?? recent?.id ?? "quick"}
-      date={date}
+      date={continueDate ?? date}
       food={food}
       catalogue={catalogue}
       initialAmount={
@@ -139,6 +138,18 @@ export function FoodLog({
       entry={entry ?? recent}
       repeat={repeat || !!recent}
       quick={mode === "quick"}
+      onAddAnother={
+        allowAnother
+          ? (saved) => {
+              setSavedName(saved.nameSnapshot);
+              setContinueDate(localDate(saved.consumedAt, timezone));
+              setSearch("");
+              setSelection(undefined);
+              setRecent(undefined);
+              setMode("choose");
+            }
+          : undefined
+      }
       onSaved={onSaved}
       onChangeFood={
         !entry && !plannedMeal
@@ -165,8 +176,10 @@ function FoodLogForm({
   repeat,
   quick,
   onSaved,
+  onAddAnother,
   onChangeFood,
 }: {
+  onAddAnother?: (entry: FoodEntry) => void;
   onChangeFood?: () => void;
   date: string;
   food?: Food;
@@ -184,6 +197,9 @@ function FoodLogForm({
   } = useMe();
   const cache = useQueryClient();
   const writePending = useFoodWritePending();
+  const changeFoodMeasure = useFoodMeasureConversion();
+  const addAnother = useRef(false);
+  const [labelMode, setLabelMode] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const sourceBasis = entry?.servingAmountSnapshot ?? food?.servingAmount ?? 1;
   const sourceUnit = entry?.servingUnitSnapshot ?? food?.servingUnit ?? "item";
@@ -362,7 +378,7 @@ function FoodLogForm({
                     key,
                   );
         await invalidateFood(cache);
-        onSaved(saved);
+        (addAnother.current && onAddAnother ? onAddAnother : onSaved)(saved);
       }}
     >
       {onChangeFood && (
@@ -370,7 +386,26 @@ function FoodLogForm({
           <ArrowLeft size={18} aria-hidden="true" /> Change food
         </button>
       )}
-      {quick ? (
+      {quick && !labelMode ? (
+        <>
+          <Field name="food.name" label="Food name" required />
+          <Field
+            name="food.calories"
+            label="Calories eaten (kcal, optional)"
+            type="number"
+            min="0"
+            step="any"
+            optional
+          />
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setLabelMode(true)}
+          >
+            Enter nutrition from a label
+          </button>
+        </>
+      ) : quick ? (
         <FoodFields
           prefix="food."
           onAmountChange={(value) => {
@@ -403,36 +438,43 @@ function FoodLogForm({
           definition has changed.
         </p>
       )}
-      <div className="food-amount-controls">
-        <Field
-          name="quantity"
-          label="Amount"
-          type="number"
-          min="0.001"
-          max={catalogue ? 100000 : basis * 1000}
-          step="any"
-        />
-        {catalogue ? (
-          <ChoiceSelectField
-            name="portionId"
-            label="Measure"
-            options={catalogue.measures.map((p) => ({
-              value: p.id,
-              label: p.label,
-            }))}
-            onChange={(value) => {
-              if (value === selectedMeasure) return;
-              form.setValue(
-                "quantity",
-                value === "g" || value.startsWith("measure:ml:") ? 100 : 1,
-                { shouldDirty: true },
-              );
-            }}
+      {(!quick || labelMode) && (
+        <div className="food-amount-controls">
+          <Field
+            name="quantity"
+            label="Amount"
+            type="number"
+            min="0.001"
+            max={catalogue ? 100000 : basis * 1000}
+            step="any"
           />
-        ) : (
-          <FoodMeasureValue unit={unit} />
-        )}
-      </div>
+          {catalogue ? (
+            <ChoiceSelectField
+              name="portionId"
+              label="Measure"
+              options={catalogue.measures.map((p) => ({
+                value: p.id,
+                label: p.label,
+              }))}
+              onChange={(value) => {
+                if (value === selectedMeasure) return;
+                form.setValue(
+                  "quantity",
+                  changeFoodMeasure(
+                    catalogue,
+                    form.getValues("quantity"),
+                    selectedMeasure,
+                    value,
+                  ) ?? NaN,
+                  { shouldDirty: true },
+                );
+              }}
+            />
+          ) : (
+            <FoodMeasureValue unit={unit} />
+          )}
+        </div>
+      )}
       <ChoiceSelectField
         name="mealType"
         label="Meal label (optional)"
@@ -478,35 +520,56 @@ function FoodLogForm({
           ))}
         </Disclosure>
       )}
-      <section aria-label="Nutrition for this entry" className="form-stack">
-        <h3>Nutrition for this entry</h3>
-        {preview ? (
-          <>
-            <dl className="food-nutrients">
-              {nutrients.map(([key, label, unit]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {preview[key] === null
-                      ? "Unknown"
-                      : `${number(preview[key])} ${unit}`}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <FullNutrition values={preview} />
-          </>
-        ) : (
-          <p className="muted">Enter a valid amount to see nutrition.</p>
+      {(!quick || labelMode) && (
+        <section aria-label="Nutrition for this entry" className="form-stack">
+          <h3>Nutrition for this entry</h3>
+          {preview ? (
+            <>
+              <dl className="food-nutrients">
+                {nutrients.map(([key, label, unit]) => (
+                  <div key={key}>
+                    <dt>{label}</dt>
+                    <dd>
+                      {preview[key] === null
+                        ? "Unknown"
+                        : `${number(preview[key])} ${unit}`}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <FullNutrition values={preview} />
+            </>
+          ) : (
+            <p className="muted">Enter a valid amount to see nutrition.</p>
+          )}
+        </section>
+      )}
+      <div className="action-row">
+        <button
+          className="button primary"
+          type="submit"
+          onClick={() => {
+            addAnother.current = false;
+          }}
+        >
+          {plannedMeal
+            ? "Log as eaten"
+            : entry && !repeat
+              ? "Save entry"
+              : "Log food"}
+        </button>
+        {onAddAnother && (
+          <button
+            type="submit"
+            className="button"
+            onClick={() => {
+              addAnother.current = true;
+            }}
+          >
+            Log and add another
+          </button>
         )}
-      </section>
-      <Submit>
-        {plannedMeal
-          ? "Log as eaten"
-          : entry && !repeat
-            ? "Save entry"
-            : "Log food"}
-      </Submit>
+      </div>
     </Form>
   );
 }

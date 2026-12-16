@@ -42,6 +42,10 @@ export function useCalendar(date: string, view: CalendarView) {
   });
   const weeks = queries.flatMap((query) => (query.data ? [query.data] : []));
   return {
+    retryFailed: () => {
+      for (const query of [...queries, items, activity])
+        if (query.isError) void query.refetch();
+    },
     weeks,
     blocks: calendarBlocks(weeks),
     activity: activity.data,

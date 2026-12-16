@@ -145,7 +145,7 @@ function SeriesForm({
       (sourceItem ? daysBetween(sourceItem.date!, sourceItem.endDate!) + 1 : 1),
     timezone: series?.timezone ?? preferences.timezone,
     startDate: firstDay,
-    untilDate: series?.untilDate ?? addDays(firstDay, 83),
+    untilDate: series ? series.untilDate : null,
     startMinute: minute,
     startTime: `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`,
     durationMinutes:
@@ -408,6 +408,8 @@ function SeriesForm({
               options={[
                 { value: "daily", label: "Daily" },
                 { value: "weekly", label: "Weekly" },
+                { value: "monthly", label: "Monthly" },
+                { value: "yearly", label: "Yearly" },
               ]}
             />
             <Field
@@ -415,7 +417,11 @@ function SeriesForm({
               label={
                 frequency === "daily"
                   ? "Repeat every (days)"
-                  : "Repeat every (weeks)"
+                  : frequency === "monthly"
+                    ? "Repeat every (months)"
+                    : frequency === "yearly"
+                      ? "Repeat every (years)"
+                      : "Repeat every (weeks)"
               }
               type="number"
               min={1}
@@ -465,9 +471,24 @@ function SeriesForm({
               timezone={series?.timezone ?? preferences.timezone}
               fallbackDate={values.startDate}
             />
+            {values.untilDate ? (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() =>
+                  form.setValue("untilDate", null, { shouldDirty: true })
+                }
+              >
+                Remove end date
+              </button>
+            ) : (
+              <span>No end date</span>
+            )}
             {preview && (
               <div className="calendar-repeat-preview">
-                <strong>{preview.occurrences.length} plans in this rule</strong>
+                <strong>
+                  {preview.occurrences.length} plans in the first year
+                </strong>
                 {preview.skippedDates.length > 0 && (
                   <p>
                     Missing clock times skipped:{" "}
@@ -530,11 +551,13 @@ function StopRepeatingForm({
   const form = useZodForm(
     z.object({
       date: dateSchema.refine(
-        (value) => value >= series.startDate && value <= series.untilDate,
+        (value) =>
+          value >= series.startDate &&
+          (!series.untilDate || value <= series.untilDate),
         "Choose a date within this rule.",
       ),
     }),
-    { date: [series.startDate, date, series.untilDate].sort()[1]! },
+    { date: [series.startDate, date, series.untilDate ?? date].sort()[1]! },
   );
   return (
     <Form

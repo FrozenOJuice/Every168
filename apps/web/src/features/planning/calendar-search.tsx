@@ -256,7 +256,7 @@ export function CalendarSearch({
           {q.error && (
             <ErrorState error={q.error} retry={() => void q.refetch()} />
           )}
-          {!q.error && q.data && results.length === 0 && (
+          {!q.error && q.data && !q.hasNextPage && results.length === 0 && (
             <Empty>No records match your search.</Empty>
           )}
           <ol className="search-results">
